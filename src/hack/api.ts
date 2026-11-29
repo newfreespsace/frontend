@@ -31,9 +31,16 @@ export interface Program {
 export interface HackProfile {
   problemId: number;
   enabled: boolean;
+  extraTestsEnabled?: boolean;
   inputLimit: number;
   validator?: Program;
   reference?: Program;
+}
+
+export interface ExtraTestList {
+  tests: { id: number; sourceHackId: number; active: boolean }[];
+  rejudging: boolean;
+  failures: number;
 }
 
 export const hackApi = {
@@ -55,5 +62,10 @@ export const hackApi = {
   cancel: createPostApi<{ id: number }, { success: boolean }>("hack/cancel", false),
   revoke: createPostApi<{ id: number; reason: string }, { success: boolean }>("hack/revoke", false),
   profile: createPostApi<{ id: number }, HackProfile>("hack/profile", false),
-  saveProfile: createPostApi<HackProfile, { success: boolean }>("hack/saveProfile", false)
+  saveProfile: createPostApi<HackProfile, { success: boolean }>("hack/saveProfile", false),
+  extraTests: createPostApi<{ problemId: number; before?: number }, ExtraTestList>("hack/extraTests", false),
+  removeExtraTest: createPostApi<{ problemId: number; id: number; reason: string }, { success: boolean }>(
+    "hack/removeExtraTest",
+    false
+  )
 };

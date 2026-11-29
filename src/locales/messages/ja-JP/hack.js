@@ -1,5 +1,17 @@
 return {
   title: "Hack",
+  extra_tests_enabled: "追加テストを有効にする",
+  extra_tests_help:
+    "練習問題で成功した Hack を追加テストに登録し、過去の提出を再評価します。通常テストをすべて通過し、追加テストに失敗すると 97 点になります。",
+  extra_tests: "追加テスト",
+  extra_tests_rejudging: "過去の提出を再評価中",
+  extra_tests_errors: "{count} 件の再評価でエラーが発生しました。対象の提出は再評価できます。",
+  extra_test_remove: "ケースを削除",
+  extra_test_item: "ケース #{id} · Hack #{hack}",
+  extra_test_inactive: "現在の設定では無効",
+  extra_tests_previous: "前のページ",
+  extra_tests_next: "次のページ",
+  extra_tests_result: "通常テスト {ordinary} 点 · 追加テスト失敗 · 最終得点 {final} 点",
   history: "Hack の履歴",
   input: "反例の入力",
   clean_whitespace: "余分な空白を整理する",

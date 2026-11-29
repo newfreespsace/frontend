@@ -158,6 +158,7 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
   const languages = loadModule(filepath("interfaces/CodeLanguage.ts"), mocks);
   const writes = [];
   const reads = [];
+  const removals = [];
   const profileMock = {
     profile: async request => {
       reads.push(request);
@@ -165,6 +166,7 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
         response: {
           problemId: 12,
           enabled: true,
+          extraTestsEnabled: false,
           inputLimit: 1048576,
           validator: { language: "cpp", code: "validator", compileAndRunOptions: { std: "c++14" } },
           reference: { language: "cpp", code: "reference", compileAndRunOptions: { compiler: "g++" } }
@@ -173,6 +175,11 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
     },
     saveProfile: async request => {
       writes.push(request);
+      return { response: { success: true } };
+    },
+    extraTests: async () => ({ response: { tests: [{ id: 19, sourceHackId: 42, active: true }], rejudging: false, failures: 0 } }),
+    removeExtraTest: async request => {
+      removals.push(request);
       return { response: { success: true } };
     }
   };
@@ -228,12 +235,18 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
     Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(validator, "updated");
     validator.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
+  const extraToggle = [...document.querySelectorAll("label")].find(label => label.textContent === ".extra_tests_enabled");
+  await click(extraToggle);
   await click(button(".save"));
   assert.equal(writes.length, 1);
   assert.equal(writes[0].inputLimit, 1048576);
+  assert.equal(writes[0].extraTestsEnabled, true);
   assert.deepEqual(writes[0].validator, { language: "cpp", code: "updated", compileAndRunOptions: { std: "c++14" } });
   assert.equal(writes[0].reference.language, "python");
   assert.equal(writes[0].reference.code, "reference");
+  t.mock.method(window, "prompt", () => "Invalid fixture");
+  await click(button(".extra_test_remove"));
+  assert.deepEqual(removals, [{ problemId: 12, id: 19, reason: "Invalid fixture" }]);
 
   problem.permissionOfCurrentUser = ["View"];
   await render(await routes.byId({ params: { id: "12" } }));

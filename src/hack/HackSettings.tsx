@@ -1,10 +1,10 @@
 import React, { useEffect, useId, useState } from "react";
-import { Button, Form, Header, Message, Segment } from "semantic-ui-react";
+import { Button, Form, Header, List, Message, Segment } from "semantic-ui-react";
 
 import { CodeLanguage, compileAndRunOptions } from "@/interfaces/CodeLanguage";
 import { useLocalizer } from "@/utils/hooks";
 
-import { HackProfile, Program, hackApi } from "./api";
+import { ExtraTestList, HackProfile, Program, hackApi } from "./api";
 import style from "./HackSettings.module.less";
 
 const createProgram = (language: CodeLanguage, code = ""): Program => ({
@@ -22,6 +22,7 @@ export default function HackSettings({ problemId }: { problemId: number }) {
   const [profile, setProfile] = useState<HackProfile>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string }>();
+  const [savedVersion, setSavedVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -52,6 +53,7 @@ export default function HackSettings({ problemId }: { problemId: number }) {
         error: !response?.success,
         text: response?.success ? _(".saved") : errorCode ? _(`.errors.${errorCode}`) : _(".error")
       });
+      if (response?.success) setSavedVersion(version => version + 1);
     } finally {
       setBusy(false);
     }
@@ -119,6 +121,14 @@ export default function HackSettings({ problemId }: { problemId: number }) {
             onChange={(_, { value }) => setProfile({ ...profile, inputLimit: Number(value) })}
           />
         </div>
+        <Form.Checkbox
+          id={`${formId}-extra-tests`}
+          label={_(".extra_tests_enabled")}
+          checked={!!profile.extraTestsEnabled}
+          disabled={!profile.enabled}
+          onChange={(_, { checked }) => setProfile({ ...profile, extraTestsEnabled: !!checked })}
+        />
+        <p className={style.description}>{_(".extra_tests_help")}</p>
         <div className={style.programs}>
           {program("validator")}
           {program("reference")}
@@ -127,6 +137,92 @@ export default function HackSettings({ problemId }: { problemId: number }) {
           {_(".save")}
         </Button>
       </Form>
+      {typeof profile.extraTestsEnabled === "boolean" && (
+        <ExtraTestManager key={`${problemId}-${savedVersion}`} problemId={problemId} />
+      )}
     </Segment>
+  );
+}
+
+function ExtraTestManager({ problemId }: { problemId: number }) {
+  const _ = useLocalizer("hack");
+  const [page, setPage] = useState<ExtraTestList>();
+  const [before, setBefore] = useState<number>();
+  const [previous, setPrevious] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      const { response } = await hackApi.extraTests({ problemId, before });
+      if (active && response) setPage(response);
+    };
+    void refresh();
+    const interval = window.setInterval(refresh, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [problemId, before, revision]);
+
+  const remove = async (id: number) => {
+    const reason = window.prompt(_(".revoke_reason"))?.trim();
+    if (!reason) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const { response } = await hackApi.removeExtraTest({ problemId, id, reason });
+      if (response?.success) setRevision(value => value + 1);
+      else setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!page || (!page.tests.length && !page.rejudging && !page.failures && !previous.length)) return null;
+  return (
+    <section>
+      <Header as="h4" content={_(".extra_tests")} />
+      {error && <Message negative content={_(".error")} />}
+      {page.rejudging && <p role="status">{_(".extra_tests_rejudging")}</p>}
+      {!!page.failures && <Message warning content={_(".extra_tests_errors", { count: page.failures })} />}
+      <List divided verticalAlign="middle">
+        {page.tests.map(test => (
+          <List.Item key={test.id}>
+            <List.Content floated="right">
+              <Button size="small" disabled={busy} onClick={() => remove(test.id)}>
+                {_(".extra_test_remove")}
+              </Button>
+            </List.Content>
+            <List.Content>{_(".extra_test_item", { id: test.id, hack: test.sourceHackId })}</List.Content>
+            {!test.active && <List.Description>{_(".extra_test_inactive")}</List.Description>}
+          </List.Item>
+        ))}
+      </List>
+      {!!previous.length && (
+        <Button
+          size="small"
+          onClick={() => {
+            setBefore(previous[previous.length - 1]);
+            setPrevious(previous.slice(0, -1));
+          }}
+        >
+          {_(".extra_tests_previous")}
+        </Button>
+      )}
+      {page.tests.length === 25 && (
+        <Button
+          size="small"
+          onClick={() => {
+            setPrevious([...previous, before]);
+            setBefore(page.tests[24].id);
+          }}
+        >
+          {_(".extra_tests_next")}
+        </Button>
+      )}
+    </section>
   );
 }

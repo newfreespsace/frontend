@@ -1,5 +1,17 @@
 return {
   title: "Hack",
+  extra_tests_enabled: "Enable extra tests",
+  extra_tests_help:
+    "Successful practice Hacks add extra tests and rejudge older submissions. Passing the regular tests but failing an extra test earns 97 points.",
+  extra_tests: "Extra tests",
+  extra_tests_rejudging: "Rejudging older submissions",
+  extra_tests_errors: "{count} rejudges encountered judge errors. The affected submissions can be rejudged.",
+  extra_test_remove: "Remove case",
+  extra_test_item: "Case #{id} from Hack #{hack}",
+  extra_test_inactive: "Inactive with the current settings",
+  extra_tests_previous: "Previous page",
+  extra_tests_next: "Next page",
+  extra_tests_result: "Regular tests {ordinary} points · Extra test failed · Final score {final}",
   history: "Hack history",
   input: "Counterexample input",
   clean_whitespace: "Clean up extra whitespace",

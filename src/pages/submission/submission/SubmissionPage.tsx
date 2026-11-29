@@ -60,6 +60,7 @@ export interface SubmissionProgress<TestcaseResult extends TestcaseResultCommon 
   status?: SubmissionStatus;
   score?: number;
   isFirstAccepted?: boolean;
+  extraTests?: { ordinaryScore: number; verdict?: SubmissionStatus };
 
   compile?: {
     compileTaskHash: string;
@@ -191,6 +192,7 @@ interface SubmissionPageProps {
 
 let SubmissionPage: React.FC<SubmissionPageProps> = props => {
   const _ = useLocalizer("submission");
+  const hack = useLocalizer("hack");
   const navigation = useNavigationChecked();
 
   useEffect(() => {
@@ -1062,6 +1064,12 @@ let SubmissionPage: React.FC<SubmissionPageProps> = props => {
           getSubtasksView={getSubtasksView}
           refDefaultCopyCodeBox={refDefaultCopyCodeBox}
         />
+      )}
+      {progress?.extraTests?.verdict && (
+        <p>
+          {hack(".extra_tests_result", { ordinary: progress.extraTests.ordinaryScore, final: progress.score })}{" "}
+          <StatusText status={progress.extraTests.verdict} />
+        </p>
       )}
       {!meta.remote &&
         props.meta.problem.type === "Traditional" &&
