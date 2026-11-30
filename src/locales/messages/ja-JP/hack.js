@@ -13,6 +13,16 @@ return {
   extra_tests_next: "次のページ",
   extra_tests_result: "通常テスト {ordinary} 点 · 追加テスト失敗 · 最終得点 {final} 点",
   history: "Hack の履歴",
+  history_event: {
+    Queued: "{name} の Hack は待機中です",
+    Running: "{name} の Hack は評価中です",
+    Succeeded: "{name} が Hack に成功しました",
+    Failed: "{name} の Hack は失敗しました",
+    InvalidInput: "{name} の Hack は無効な入力により失敗しました",
+    JudgeError: "{name} の Hack で評価エラーが発生しました",
+    Canceled: "{name} の Hack はキャンセルされました",
+    Obsolete: "{name} の Hack は対象の変更により無効になりました"
+  },
   input: "反例の入力",
   clean_whitespace: "余分な空白を整理する",
   send: "Hack を送信",

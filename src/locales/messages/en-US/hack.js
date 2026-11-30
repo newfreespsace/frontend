@@ -13,6 +13,16 @@ return {
   extra_tests_next: "Next page",
   extra_tests_result: "Regular tests {ordinary} points · Extra test failed · Final score {final}",
   history: "Hack history",
+  history_event: {
+    Queued: "{name}’s Hack is queued",
+    Running: "{name}’s Hack is being evaluated",
+    Succeeded: "{name} successfully hacked this submission",
+    Failed: "{name}’s Hack was unsuccessful",
+    InvalidInput: "{name}’s Hack failed due to invalid input",
+    JudgeError: "{name}’s Hack encountered a judge error",
+    Canceled: "{name}’s Hack was canceled",
+    Obsolete: "{name}’s Hack expired because the target changed"
+  },
   input: "Counterexample input",
   clean_whitespace: "Clean up extra whitespace",
   send: "Submit Hack",

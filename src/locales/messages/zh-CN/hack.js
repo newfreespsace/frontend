@@ -12,6 +12,16 @@ return {
   extra_tests_next: "下一页",
   extra_tests_result: "常规测试 {ordinary} 分 · 额外测试失败 · 最终 {final} 分",
   history: "Hack 记录",
+  history_event: {
+    Queued: "{name} 的 Hack 正在排队",
+    Running: "{name} 的 Hack 正在评测",
+    Succeeded: "{name} 成功 Hack",
+    Failed: "{name} Hack 未成功",
+    InvalidInput: "{name} Hack 失败（无效输入）",
+    JudgeError: "{name} 的 Hack 遇到评测故障",
+    Canceled: "{name} 的 Hack 已取消",
+    Obsolete: "{name} 的 Hack 已失效（目标已变化）"
+  },
   input: "反例输入",
   clean_whitespace: "清理多余空白",
   send: "发起 Hack",

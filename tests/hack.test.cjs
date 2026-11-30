@@ -75,10 +75,13 @@ async function fixture(t) {
   };
   const panel = loadModule(path.resolve(__dirname, "../src/hack/HackPanel.tsx"), {
     ...mocks,
+    "@/components/UserLink": loadModule(path.resolve(__dirname, "../src/components/UserLink.tsx"), mocks),
+    "@/components/StatusText": { default: ({ status }) => el("span", null, status), __esModule: true },
     "./api": { hackApi: api, BYTES_PER_HACK_MB, saveHackFile() {} },
     "./HackPanel.module.less": {
       recordHeader: "hack-record-header",
       recordDetails: "hack-record-details",
+      recordSummary: "hack-record-summary",
       recordActions: "hack-record-actions",
       recordDownloads: "hack-record-downloads"
     }
@@ -394,6 +397,49 @@ test("Hack history groups authorized downloads and revocation on the record row"
     { id: 88, input: false }
   ]);
   assert.deepEqual(revocations, [{ id: 88, reason: "Reviewed" }]);
+});
+
+test("Hack history links the challenger and places the time after the localized outcome", async t => {
+  const { el, panel, api, target, render } = await fixture(t);
+  const { IntlProvider } = require("react-intl");
+  const translations = new Function(fs.readFileSync(path.resolve(__dirname, "../src/locales/messages/zh-CN/hack.js"), "utf8"))();
+  const messages = Object.fromEntries(
+    Object.entries(translations.history_event).map(([state, message]) => [`hack.history_event.${state}`, ` ${message}`])
+  );
+  const named = { username: "first-user", nickname: "小林" };
+  const unnamed = { username: "second-user", nickname: "" };
+  api.history = async () => ({
+    response: [
+      { id: 88, state: "Succeeded", challenger: named, createdAt: target.time },
+      { id: 87, state: "Failed", challenger: unnamed, verdict: "Accepted", createdAt: target.time },
+      { id: 86, state: "InvalidInput", challenger: named, createdAt: target.time },
+      { id: 85, state: "JudgeError", challenger: named, createdAt: target.time },
+      { id: 84, state: "Running", challenger: named, createdAt: target.time },
+      { id: 83, state: "Failed", createdAt: target.time }
+    ]
+  });
+  await render(
+    el(IntlProvider, { locale: "zh-CN", messages }, el(panel.HackHistory, { id: target.id, onChange() {} }))
+  );
+
+  const details = [...document.querySelectorAll(".hack-record-details")];
+  assert.deepEqual(
+    details.slice(0, 5).map(row => row.querySelector(".hack-record-summary").textContent.trim()),
+    ["小林 成功 Hack", "second-user Hack 未成功", "小林 Hack 失败（无效输入）", "小林 的 Hack 遇到评测故障", "小林 的 Hack 正在评测"]
+  );
+  const links = details.slice(0, 2).map(row => row.querySelector("a"));
+  assert.deepEqual(links.map(link => [link.textContent, link.getAttribute("href")]), [
+    ["小林", "/u/first-user"],
+    ["second-user", "/u/second-user"]
+  ]);
+  for (const row of details.slice(0, 5)) {
+    const time = row.querySelector(".hack-record-summary").nextElementSibling;
+    assert.equal(time.dateTime, target.time);
+    assert.equal(time.textContent, new Date(target.time).toLocaleString());
+  }
+  assert.equal(details[1].querySelector("time").nextElementSibling.textContent, "Accepted");
+  assert.equal(details[5].querySelector("a"), null);
+  assert.match(details[5].textContent, /\.state\.Failed/);
 });
 
 test("submission detail shows an extra test failure below the spaced ordinary result", async t => {

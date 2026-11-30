@@ -5,7 +5,7 @@ import { Link } from "@/utils/hooks";
 
 interface UserLinkProps {
   children?: React.ReactNode;
-  user: UserMeta;
+  user: Pick<UserMeta, "username" | "nickname">;
 }
 
 const UserLink: React.FC<UserLinkProps> = props => {

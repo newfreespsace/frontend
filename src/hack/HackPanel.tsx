@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { FormattedMessage } from "react-intl";
 import { Button, Form, Header, Label, Loader, Menu, Message, Modal, Segment } from "semantic-ui-react";
 
 import { appState } from "@/appState";
 import { useLocalizer } from "@/utils/hooks";
 import StatusText from "@/components/StatusText";
+import UserLink from "@/components/UserLink";
 
 import { BYTES_PER_HACK_MB, HackRecord, hackApi, saveHackFile } from "./api";
 import style from "./HackPanel.module.less";
@@ -54,98 +56,115 @@ function HackRows({ records, onChange, own }: { records: HackRecord[]; onChange:
           <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{selectedInput}</pre>
         </Segment>
       )}
-      {records.map(record => (
-        <Segment key={record.id}>
-          <div className={style.recordHeader}>
-            <div className={style.recordDetails}>
-              <Label>
-                #{record.id}
-                {own && " / #" + record.targetSubmissionId}
-              </Label>
-              <Label color={record.state === "Succeeded" ? "green" : undefined}>{_(`.state.${record.state}`)}</Label>
-              {record.verdict && (
-                <Label basic>
-                  <StatusText status={record.verdict} />
+      {records.map(record => {
+        const time = <time dateTime={record.createdAt}>{new Date(record.createdAt).toLocaleString()}</time>;
+        return (
+          <Segment key={record.id}>
+            <div className={style.recordHeader}>
+              <div className={style.recordDetails}>
+                <Label>
+                  #{record.id}
+                  {own && " / #" + record.targetSubmissionId}
                 </Label>
+                {record.challenger ? (
+                  <>
+                    <span className={style.recordSummary}>
+                      <FormattedMessage
+                        id={`hack.history_event.${record.state}`}
+                        values={{ name: <UserLink user={record.challenger} /> }}
+                      />
+                    </span>
+                    {time}
+                  </>
+                ) : (
+                  <Label color={record.state === "Succeeded" ? "green" : undefined}>
+                    {_(`.state.${record.state}`)}
+                  </Label>
+                )}
+                {record.verdict && (
+                  <Label basic>
+                    <StatusText status={record.verdict} />
+                  </Label>
+                )}
+                {record.revokedAt && <Label basic>{_(".revoked")}</Label>}
+                {record.recheckFailed && (
+                  <Label basic color="red">
+                    {_(".recheck_failed")}
+                  </Label>
+                )}
+                {!record.challenger && record.challengerId != null && <Label basic>#{record.challengerId}</Label>}
+                {!record.challenger && time}
+              </div>
+              {((own && record.hasInput !== false) || record.canDownload || record.canRevoke) && (
+                <div className={style.recordActions}>
+                  {record.canDownload && (
+                    <div className={style.recordDownloads}>
+                      {[true, false].map(input => (
+                        <Button
+                          key={String(input)}
+                          size="mini"
+                          disabled={busy === record.id}
+                          onClick={() => act(record.id, () => download(record.id, input))}
+                        >
+                          {_(input ? ".download_input" : ".download_output")}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                  {own && record.hasInput !== false && (
+                    <Button
+                      size="mini"
+                      disabled={busy === record.id}
+                      onClick={() =>
+                        act(record.id, async () => {
+                          if (record.inputFile) return await download(record.id, true, true);
+                          const { response } = await hackApi.mine({ id: record.id });
+                          if (response?.[0]?.input == null) throw new Error();
+                          setSelectedInput(response[0].input);
+                        })
+                      }
+                    >
+                      {_(".input")}
+                    </Button>
+                  )}
+                  {record.canRevoke && (
+                    <Button
+                      size="mini"
+                      disabled={busy === record.id}
+                      onClick={() => {
+                        const reason = window.prompt(_(".revoke_reason"))?.trim();
+                        if (reason)
+                          void act(record.id, async () => {
+                            if (!(await hackApi.revoke({ id: record.id, reason })).response?.success) throw new Error();
+                            onChange();
+                          });
+                      }}
+                    >
+                      {_(".revoke")}
+                    </Button>
+                  )}
+                </div>
               )}
-              {record.revokedAt && <Label basic>{_(".revoked")}</Label>}
-              {record.recheckFailed && (
-                <Label basic color="red">
-                  {_(".recheck_failed")}
-                </Label>
-              )}
-              {record.challengerId != null && <Label basic>#{record.challengerId}</Label>}
-              <span>{new Date(record.createdAt).toLocaleString()}</span>
             </div>
-            {((own && record.hasInput !== false) || record.canDownload || record.canRevoke) && (
-              <div className={style.recordActions}>
-                {record.canDownload && (
-                  <div className={style.recordDownloads}>
-                    {[true, false].map(input => (
-                      <Button
-                        key={String(input)}
-                        size="mini"
-                        disabled={busy === record.id}
-                        onClick={() => act(record.id, () => download(record.id, input))}
-                      >
-                        {_(input ? ".download_input" : ".download_output")}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-                {own && record.hasInput !== false && (
-                  <Button
-                    size="mini"
-                    disabled={busy === record.id}
-                    onClick={() =>
-                      act(record.id, async () => {
-                        if (record.inputFile) return await download(record.id, true, true);
-                        const { response } = await hackApi.mine({ id: record.id });
-                        if (response?.[0]?.input == null) throw new Error();
-                        setSelectedInput(response[0].input);
-                      })
-                    }
-                  >
-                    {_(".input")}
-                  </Button>
-                )}
-                {record.canRevoke && (
-                  <Button
-                    size="mini"
-                    disabled={busy === record.id}
-                    onClick={() => {
-                      const reason = window.prompt(_(".revoke_reason"))?.trim();
-                      if (reason)
-                        void act(record.id, async () => {
-                          if (!(await hackApi.revoke({ id: record.id, reason })).response?.success) throw new Error();
-                          onChange();
-                        });
-                    }}
-                  >
-                    {_(".revoke")}
-                  </Button>
-                )}
+            {record.canCancel && (
+              <div>
+                <Button
+                  size="mini"
+                  disabled={busy === record.id}
+                  onClick={() =>
+                    act(record.id, async () => {
+                      if (!(await hackApi.cancel({ id: record.id })).response?.success) throw new Error();
+                      onChange();
+                    })
+                  }
+                >
+                  {_(".cancel")}
+                </Button>
               </div>
             )}
-          </div>
-          {record.canCancel && (
-            <div>
-              <Button
-                size="mini"
-                disabled={busy === record.id}
-                onClick={() =>
-                  act(record.id, async () => {
-                    if (!(await hackApi.cancel({ id: record.id })).response?.success) throw new Error();
-                    onChange();
-                  })
-                }
-              >
-                {_(".cancel")}
-              </Button>
-            </div>
-          )}
-        </Segment>
-      ))}
+          </Segment>
+        );
+      })}
     </>
   );
 }

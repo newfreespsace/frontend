@@ -1,5 +1,6 @@
 import { createPostApi, downloadApiFile, uploadApiFile } from "@/api";
 import { CodeLanguage } from "@/interfaces/CodeLanguage";
+import { UserMeta } from "@/interfaces/UserMeta";
 
 export interface HackRecord {
   id: number;
@@ -10,6 +11,7 @@ export interface HackRecord {
   revokedAt?: string;
   recheckFailed?: boolean;
   challengerId?: number;
+  challenger?: Pick<UserMeta, "username" | "nickname">;
   canCancel: boolean;
   canDownload: boolean;
   canRevoke: boolean;
