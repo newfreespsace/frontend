@@ -25,6 +25,14 @@ function loadModule(filename, mocks) {
   return localModule.exports;
 }
 
+function loadSubmissionPage(mocks) {
+  const directory = path.resolve(__dirname, "../src/pages/submission/submission");
+  return loadModule(path.join(directory, "SubmissionPage.tsx"), {
+    ...mocks,
+    "./ExtraTestResults": loadModule(path.join(directory, "ExtraTestResults.tsx"), mocks)
+  });
+}
+
 async function fixture(t) {
   const dom = new JSDOM('<div id="root"></div>', {
     url: "https://nsoj.test/p/12",
@@ -442,42 +450,91 @@ test("Hack history links the challenger and places the time after the localized 
   assert.match(details[5].textContent, /\.state\.Failed/);
 });
 
-test("submission detail shows an extra test failure below the spaced ordinary result", async t => {
-  const { el, panel, target, mocks, render } = await fixture(t);
-  const response = {
-    meta: { id: target.id, problem: { type: "Traditional" }, submitter: { id: 4 }, score: 97 },
-    progress: {
-      progressType: "Finished",
-      status: "PartiallyCorrect",
-      score: 97,
-      extraTests: { ordinaryScore: 100, verdict: "WrongAnswer" }
-    }
+test("submission detail renders extra results from the initial load, live updates and refresh", async t => {
+  const { React, el, panel, target, mocks, render } = await fixture(t);
+  const { diff } = require("jsondiffpatch");
+  const running = {
+    progressType: "Running",
+    subtasks: [{ score: 100, fullScore: 100, testcases: [{ testcaseHash: "ordinary" }, { testcaseHash: "ordinary" }] }],
+    testcaseResult: { ordinary: { status: "Accepted" } },
+    extraTests: { ordinaryScore: 100, testcases: ["Accepted", "Running", "Waiting"] }
   };
-  const routes = loadModule(path.resolve(__dirname, "../src/pages/submission/submission/SubmissionPage.tsx"), {
+  const response = {
+    meta: { id: target.id, problem: { type: "Traditional" }, submitter: { id: 4 } },
+    progress: running,
+    progressSubscriptionKey: "progress-key"
+  };
+  let receive;
+  let reconnect;
+  const routes = loadSubmissionPage({
     ...mocks,
     "@/api": { default: { submission: { getSubmissionDetail: async () => ({ response }) } }, __esModule: true },
     "@/AppRouter": { defineRoute: load => load, RouteError: Error },
     "@/utils/hooks": {
-      useLocalizer: () => (key, values) => values ? `${key} ${values.ordinary} ${values.final}` : key,
+      useLocalizer: () => (key, values) => values ? `${key} ${Object.values(values).join(" ")}` : key,
       useNavigationChecked: () => ({}),
-      useSocket() {},
-      useScreenWidthWithin: () => true
+      useSocket(_namespace, _query, configure, onConnect, enabled) {
+        if (enabled) {
+          configure({ on: (_event, handler) => (receive = handler) });
+          reconnect = onConnect;
+        }
+      },
+      useScreenWidthWithin: min => min === 1024
     },
     "@/utils/submissionCelebration": { consumeSubmissionCelebration: () => false },
     "@/components/StatusText": { default: ({ status }) => el("span", null, status), __esModule: true },
     "@/interfaces/SubmissionStatus": { SubmissionStatus: { Accepted: "Accepted" } },
     "@/hack/HackPanel": panel,
-    "../componments/SubmissionItem": { SubmissionHeader: () => null, SubmissionItem: () => null },
-    "../common": { SubmissionProgressType: { Finished: "Finished" } },
+    "../componments/SubmissionItem": {
+      SubmissionHeader: () => null,
+      SubmissionItem: ({ statusText }) => el("tr", null, el("td", { id: "status" }, statusText))
+    },
+    "../common": { SubmissionProgressType: { Running: "Running", Finished: "Finished" } },
     "./SubmissionPage.module.less": { extraTestsResult: "extra-tests-result" },
     "./types/TraditionalProblemSubmissionView": {
       default: () => el("div", { id: "ordinary-result" }),
       __esModule: true
     }
   });
-  await render(await routes.default({ params: { id: String(target.id) } }));
-  const summary = document.querySelector("#ordinary-result + .extra-tests-result");
-  assert.equal(summary.textContent, ".extra_tests_result 100 97 WrongAnswer");
+  const load = () => routes.default({ params: { id: String(target.id) } });
+  const extraSection = () => document.querySelector("#ordinary-result + .extra-tests-result");
+  const caseRows = () => Array.from(extraSection().querySelectorAll("li"), row => row.textContent);
+  await render(await load());
+  assert.equal(document.querySelector("#status").textContent, "Running 3/5");
+  assert.deepEqual(caseRows(), [".extra_test_case 1Accepted", ".extra_test_case 2Running", ".extra_test_case 3Waiting"]);
+  assert.equal(extraSection().querySelector("p"), null);
+
+  const finished = {
+    ...running,
+    progressType: "Finished",
+    status: "PartiallyCorrect",
+    score: 97,
+    extraTests: { ordinaryScore: 100, verdict: "WrongAnswer", testcases: ["Accepted", "WrongAnswer", "Skipped"] }
+  };
+  const firstMessage = { progressDetail: running };
+  const finalMessage = { progressDetail: finished };
+  await React.act(async () => receive(target.id, diff(undefined, firstMessage)));
+  await React.act(async () => receive(target.id, diff(firstMessage, finalMessage)));
+  assert.deepEqual(caseRows(), [".extra_test_case 1Accepted", ".extra_test_case 2WrongAnswer", ".extra_test_case 3Skipped"]);
+  assert.equal(extraSection().querySelector("p").textContent, ".extra_tests_scores 100 97");
+  reconnect();
+  await React.act(async () => receive(target.id, diff(undefined, finalMessage)));
+  assert.equal(extraSection().querySelector("p").textContent, ".extra_tests_scores 100 97");
+
+  response.progress = { ...finished, extraTests: { ordinaryScore: 100, verdict: "WrongAnswer" } };
+  await render(await load());
+  assert.deepEqual(caseRows(), []);
+  assert.equal(extraSection().textContent, ".extra_testsWrongAnswer.extra_tests_scores 100 97");
+
+  response.progress = {
+    ...finished,
+    status: "Accepted",
+    score: 100,
+    extraTests: { ordinaryScore: 100, testcases: ["Accepted"] }
+  };
+  await render(await load());
+  assert.deepEqual(caseRows(), [".extra_test_case 1Accepted"]);
+  assert.equal(extraSection().querySelector("p").textContent, ".extra_tests_scores 100 100");
 });
 
 test("submission details honor the server decision and only eligible ACs show the Hack form", async t => {
@@ -488,7 +545,7 @@ test("submission details honor the server decision and only eligible ACs show th
     requests.push(request);
     return { response: { target: authorized ? { ...target, inputLimit: 100 } : null } };
   };
-  const routes = loadModule(path.resolve(__dirname, "../src/pages/submission/submission/SubmissionPage.tsx"), {
+  const routes = loadSubmissionPage({
     ...mocks,
     "@/api": {
       default: { submission: { getSubmissionDetail: async () => ({ response: { error: "PERMISSION_DENIED" } }) } },

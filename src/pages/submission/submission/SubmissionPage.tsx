@@ -27,6 +27,7 @@ import { downloadProblemFile } from "@/pages/problem/files/ProblemFilesPage";
 import { consumeSubmissionCelebration, fireAcceptedSubmissionConfetti } from "@/utils/submissionCelebration";
 import RemoteSubmissionDetails from "@/remote-judge/RemoteSubmissionDetails";
 import { HackHistory, HackSubmissionPanel } from "@/hack/HackPanel";
+import ExtraTestResults, { ExtraTestsProgress } from "./ExtraTestResults";
 
 async function fetchData(submissionId: number) {
   const { requestError, response } = await api.submission.getSubmissionDetail({
@@ -60,7 +61,8 @@ export interface SubmissionProgress<TestcaseResult extends TestcaseResultCommon 
   status?: SubmissionStatus;
   score?: number;
   isFirstAccepted?: boolean;
-  extraTests?: { ordinaryScore: number; verdict?: SubmissionStatus };
+
+  extraTests?: ExtraTestsProgress;
 
   compile?: {
     compileTaskHash: string;
@@ -146,8 +148,13 @@ function parseProgress<T extends TestcaseResultCommon>(
           if (!testcase.running && !testcase.waiting) finishedCount++;
         }
       }
-      statusText += ` ${finishedCount}/${totalCount}`;
     }
+    const extraTestcases = progress.extraTests?.testcases;
+    if (extraTestcases) {
+      totalCount += extraTestcases.length;
+      finishedCount += extraTestcases.filter(status => status !== "Waiting" && status !== "Running").length;
+    }
+    if (Array.isArray(progress.subtasks) || extraTestcases?.length) statusText += ` ${finishedCount}/${totalCount}`;
   }
 
   let timeUsed = 0;
@@ -192,7 +199,6 @@ interface SubmissionPageProps {
 
 let SubmissionPage: React.FC<SubmissionPageProps> = props => {
   const _ = useLocalizer("submission");
-  const hack = useLocalizer("hack");
   const navigation = useNavigationChecked();
 
   useEffect(() => {
@@ -1065,12 +1071,7 @@ let SubmissionPage: React.FC<SubmissionPageProps> = props => {
           refDefaultCopyCodeBox={refDefaultCopyCodeBox}
         />
       )}
-      {progress?.extraTests?.verdict && (
-        <p className={style.extraTestsResult}>
-          {hack(".extra_tests_result", { ordinary: progress.extraTests.ordinaryScore, final: progress.score })}{" "}
-          <StatusText status={progress.extraTests.verdict} />
-        </p>
-      )}
+      {!meta.remote && <ExtraTestResults extraTests={progress?.extraTests} score={progress?.score} />}
       {!meta.remote &&
         props.meta.problem.type === "Traditional" &&
         appState.currentUser &&

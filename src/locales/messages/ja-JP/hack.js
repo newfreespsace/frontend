@@ -11,7 +11,8 @@ return {
   extra_test_inactive: "現在の設定では無効",
   extra_tests_previous: "前のページ",
   extra_tests_next: "次のページ",
-  extra_tests_result: "通常テスト {ordinary} 点 · 追加テスト失敗 · 最終得点 {final} 点",
+  extra_test_case: "テストケース #{index}",
+  extra_tests_scores: "通常テスト {ordinary} 点 · 最終得点 {final} 点",
   history: "Hack の履歴",
   history_event: {
     Queued: "{name} の Hack は待機中です",
