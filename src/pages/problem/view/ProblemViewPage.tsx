@@ -660,7 +660,11 @@ let ProblemViewPage: React.FC<ProblemViewPageProps> = props => {
             {remoteProblem ? (
               <Label>{props.problem.meta.submissionMethod}</Label>
             ) : (
-              <ProblemTypeView.Labels size={isMobile ? "small" : null} judgeInfo={props.problem.judgeInfo} />
+              <ProblemTypeView.Labels
+                size={isMobile ? "small" : null}
+                judgeInfo={props.problem.judgeInfo}
+                hackEnabled={props.problem.hackEnabled}
+              />
             )}
             {!inContest && props.problem.tagsOfLocale.length > 0 && (
               <>

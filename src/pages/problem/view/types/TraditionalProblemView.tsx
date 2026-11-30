@@ -38,6 +38,12 @@ const TraditionalProblemLabels: React.FC<TraditionalProblemLabelsProps> = React.
           {memoryLimit + " MiB"}
         </Label>
       )}
+      {props.hackEnabled && (
+        <Label size={props.size} color="violet">
+          <Icon name="bug" />
+          {_("hack.title")}
+        </Label>
+      )}
       {fileIo && (
         <Popup
           trigger={

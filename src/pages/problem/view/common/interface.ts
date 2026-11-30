@@ -3,6 +3,7 @@ import { SemanticSIZES } from "semantic-ui-react";
 export interface ProblemTypeLabelsProps<JudgeInfo> {
   size: SemanticSIZES;
   judgeInfo: JudgeInfo;
+  hackEnabled?: boolean;
 }
 
 export interface ProblemTypeSubmitViewProps<JudgeInfo, SubmissionContent = object> {

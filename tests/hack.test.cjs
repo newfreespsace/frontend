@@ -279,6 +279,34 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
   assert.equal(document.getElementById(defaultStandardIo.htmlFor).checked, true);
 });
 
+test("the Traditional problem header shows the Hack badge after the limits when enabled", async t => {
+  const { el, render, mocks } = await fixture(t);
+  const viewDirectory = path.resolve(__dirname, "../src/pages/problem/view");
+  const view = loadModule(path.join(viewDirectory, "types/TraditionalProblemView.tsx"), {
+    ...mocks,
+    "@/utils/hooks": { useLocalizer: () => key => (key === "hack.title" ? "Hack" : key) },
+    "../common": loadModule(path.join(viewDirectory, "common/index.ts"), {}),
+    "../common/SubmitViewFrame": {},
+    "../common/CodeLanguageAndOptions": {}
+  }).default;
+  const judgeInfo = {
+    timeLimit: 1000,
+    memoryLimit: 256,
+    subtasks: [{ testcases: [{}] }],
+    fileIo: { inputFilename: "data.in", outputFilename: "data.out" }
+  };
+  const labels = () => [...document.querySelectorAll(".ui.label")].map(label => label.textContent);
+
+  for (const hackEnabled of [false, undefined]) {
+    await render(el(view.Labels, { judgeInfo, hackEnabled }));
+    assert.deepEqual(labels(), ["1000 ms", "256 MiB", ".fileio.fileio"]);
+  }
+
+  await render(el(view.Labels, { judgeInfo, hackEnabled: true, size: "small" }));
+  assert.deepEqual(labels(), ["1000 ms", "256 MiB", "Hack", ".fileio.fileio"]);
+  assert.ok(document.querySelectorAll(".ui.small.label")[2].querySelector(".bug.icon"));
+});
+
 test("My Hacks opens from the last menu item and puts counterexample input after the record details", async t => {
   const { el, panel, api, render, click, button } = await fixture(t);
   const { Menu } = require("semantic-ui-react");

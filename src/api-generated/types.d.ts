@@ -523,6 +523,7 @@ declare namespace ApiTypes {
     samples?: ApiTypes.ProblemSampleDataMemberDto[];
     judgeInfo?: {};
     submittable?: boolean;
+    hackEnabled?: boolean;
     testData?: ApiTypes.ProblemFileDto[];
     additionalFiles?: ApiTypes.ProblemFileDto[];
     discussionCount?: number;
