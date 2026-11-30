@@ -10,7 +10,6 @@ return {
   extra_test_inactive: "当前配置下未启用",
   extra_tests_previous: "上一页",
   extra_tests_next: "下一页",
-  extra_test_case: "测试点 #{index}",
   extra_tests_scores: "常规测试 {ordinary} 分 · 最终 {final} 分",
   history: "Hack 记录",
   history_event: {

@@ -27,7 +27,7 @@ import { downloadProblemFile } from "@/pages/problem/files/ProblemFilesPage";
 import { consumeSubmissionCelebration, fireAcceptedSubmissionConfetti } from "@/utils/submissionCelebration";
 import RemoteSubmissionDetails from "@/remote-judge/RemoteSubmissionDetails";
 import { HackHistory, HackSubmissionPanel } from "@/hack/HackPanel";
-import ExtraTestResults, { ExtraTestsProgress } from "./ExtraTestResults";
+import { hackApi, saveHackFile } from "@/hack/api";
 
 async function fetchData(submissionId: number) {
   const { requestError, response } = await api.submission.getSubmissionDetail({
@@ -62,7 +62,13 @@ export interface SubmissionProgress<TestcaseResult extends TestcaseResultCommon 
   score?: number;
   isFirstAccepted?: boolean;
 
-  extraTests?: ExtraTestsProgress;
+  extraTests?: {
+    ordinaryScore: number;
+    verdict?: SubmissionStatus;
+    failedCaseId?: number;
+    testcases?: (SubmissionStatus | "Waiting" | "Running" | "Skipped")[];
+    testcaseDetails?: Record<number, { caseId: number; testcaseHash: string }>;
+  };
 
   compile?: {
     compileTaskHash: string;
@@ -199,6 +205,7 @@ interface SubmissionPageProps {
 
 let SubmissionPage: React.FC<SubmissionPageProps> = props => {
   const _ = useLocalizer("submission");
+  const hack = useLocalizer("hack");
   const navigation = useNavigationChecked();
 
   useEffect(() => {
@@ -358,6 +365,12 @@ let SubmissionPage: React.FC<SubmissionPageProps> = props => {
     await downloadProblemFile(meta.problem.id, "TestData", filename, _);
   }
 
+  async function onDownloadExtraTest(caseId: number, input: boolean, filename: string) {
+    const { response, requestError } = await hackApi.downloadExtraTestFile(meta.problem.id, caseId, input);
+    if (response) saveHackFile(filename, response);
+    else toast.error(requestError ? requestError(_) : hack(".error"));
+  }
+
   const isWideScreen = useScreenWidthWithin(1024, Infinity);
   const isMobile = useScreenWidthWithin(0, 768);
   const isNarrowMobile = useScreenWidthWithin(0, 425);
@@ -439,180 +452,161 @@ let SubmissionPage: React.FC<SubmissionPageProps> = props => {
 
   const hideTimeMemory = props.ProblemTypeSubmissionView?.config?.hideTimeMemory;
 
-  const getTestcasesAccordionPanels = (
-    testcases: TestcaseProgressReference[],
-    isSample: boolean,
-    getAdditionalSections: GetAdditionalSectionsCallback
-  ) =>
-    testcases.map((testcase, i) => {
-      const testcaseResult = testcase.testcaseHash && progress.testcaseResult[testcase.testcaseHash];
-      let status: string, expandable: boolean;
-      if (testcase.waiting) {
-        status = "Waiting";
-        expandable = false;
-      } else if (testcase.running) {
-        status = "Running";
-        expandable = false;
-      } else if (!testcaseResult) {
-        status = "Skipped";
-        expandable = false;
-      } else {
-        status = testcaseResult.status;
-        expandable = true;
-      }
+  const getTestcasePanel = (
+    i: number,
+    title: string,
+    status: string,
+    testcaseResult: TestcaseResultCommon | undefined,
+    getAdditionalSections: GetAdditionalSectionsCallback,
+    downloadExtraCaseId?: number
+  ) => {
+    const expandable = !!testcaseResult || downloadExtraCaseId != null;
+    const renderFile = (input: boolean) => {
+      const message = input ? testcaseResult?.input : testcaseResult?.output;
+      const kind = input ? "input" : "output";
+      const filename =
+        downloadExtraCaseId != null
+          ? `extra-${downloadExtraCaseId}.${input ? "in" : "out"}`
+          : testcaseResult?.testcaseInfo?.[input ? "inputFile" : "outputFile"];
+      if (!message && downloadExtraCaseId == null) return null;
+      const title = (
+        <>
+          <strong>{_(`.testcase.${kind}`)}</strong>
+          {filename && (
+            <button
+              type="button"
+              className={"monospace " + style.fileNameWrapper}
+              onClick={() =>
+                downloadExtraCaseId == null
+                  ? onDownload(filename)
+                  : onDownloadExtraTest(downloadExtraCaseId, input, filename)
+              }
+            >
+              <EmojiRenderer>
+                <span className={style.fileName}>{filename}</span>
+              </EmojiRenderer>
+              <Icon name="download" />
+            </button>
+          )}
+        </>
+      );
+      return message ? (
+        <OmittableAnsiCodeBox title={title} ansiMessage={message} />
+      ) : (
+        <p className={style.testcaseFile}>{title}</p>
+      );
+    };
 
-      return {
-        key: i,
-        // If a testcase is unexpandable, make it unable to be "active"
-        [!expandable ? "active" : ""]: false,
-        title: (() => {
-          const columnTitle = (width: SemanticWIDTHS) => (
-            <Grid.Column className={style.testcaseColumnTitle} width={width}>
-              <Icon name="dropdown" />
-              {isSample ? _(".sample_testcase") : _(".testcase.title")} #{i + 1}
+    return {
+      key: i,
+      // If a testcase is unexpandable, make it unable to be "active"
+      [!expandable ? "active" : ""]: false,
+      title: (() => {
+        const columnTitle = (width: SemanticWIDTHS) => (
+          <Grid.Column className={style.testcaseColumnTitle} width={width}>
+            <Icon name="dropdown" />
+            {title}
+          </Grid.Column>
+        );
+
+        const columnStatus = (width: SemanticWIDTHS) => (
+          <Grid.Column className={style.testcaseColumnStatus} width={width}>
+            <StatusText status={status} />
+          </Grid.Column>
+        );
+
+        const columnScore = (width: SemanticWIDTHS) =>
+          testcaseResult && (
+            <Grid.Column className={style.testcaseColumnScore} width={width}>
+              <Icon className={style.accordionTitleIcon} name="clipboard check" />
+              {round(testcaseResult.score)} pts
             </Grid.Column>
           );
 
-          const columnStatus = (width: SemanticWIDTHS) => (
-            <Grid.Column className={style.testcaseColumnStatus} width={width}>
-              <StatusText status={status} />
+        const columnTime = (width: SemanticWIDTHS) =>
+          !hideTimeMemory &&
+          testcaseResult && (
+            <Grid.Column className={style.testcaseColumnTime} width={width}>
+              <span
+                title={
+                  testcaseResult.time == null
+                    ? null
+                    : Math.round(testcaseResult.time || 0) + " ms / " + testcaseResult.testcaseInfo.timeLimit + " ms"
+                }
+              >
+                <Icon className={style.accordionTitleIcon} name="clock" />
+                {Math.round(testcaseResult.time || 0) + " ms"}
+              </span>
             </Grid.Column>
           );
 
-          const columnScore = (width: SemanticWIDTHS) =>
-            testcaseResult && (
-              <Grid.Column className={style.testcaseColumnScore} width={width}>
-                <Icon className={style.accordionTitleIcon} name="clipboard check" />
-                {round(testcaseResult.score)} pts
-              </Grid.Column>
-            );
-
-          const columnTime = (width: SemanticWIDTHS) =>
-            !hideTimeMemory &&
-            testcaseResult && (
-              <Grid.Column className={style.testcaseColumnTime} width={width}>
-                <span
-                  title={
-                    testcaseResult.time == null
-                      ? null
-                      : Math.round(testcaseResult.time || 0) + " ms / " + testcaseResult.testcaseInfo.timeLimit + " ms"
-                  }
-                >
-                  <Icon className={style.accordionTitleIcon} name="clock" />
-                  {Math.round(testcaseResult.time || 0) + " ms"}
-                </span>
-              </Grid.Column>
-            );
-
-          const columnMemory = (width: SemanticWIDTHS) =>
-            !hideTimeMemory &&
-            testcaseResult && (
-              <Grid.Column className={style.testcaseColumnMemory} width={width}>
-                <span
-                  title={
-                    testcaseResult.memory == null
-                      ? null
-                      : (testcaseResult.memory || 0) + " K / " + testcaseResult.testcaseInfo.memoryLimit * 1024 + " K"
-                  }
-                >
-                  <Icon className={style.accordionTitleIcon} name="microchip" />
-                  {formatFileSize((testcaseResult.memory || 0) * 1024, 1)}
-                </span>
-              </Grid.Column>
-            );
-
-          return isMobile ? (
-            <Accordion.Title className={style.accordionTitle + " " + style.accordionTitleTwoRows}>
-              <Grid>
-                <Grid.Row className={style.accordionTitleFirstRow}>
-                  {columnTitle(6)}
-                  {columnStatus(10)}
-                </Grid.Row>
-                {testcase && (
-                  <Grid.Row className={style.accordionTitleSecondRow}>
-                    {columnScore(6)}
-                    {columnTime(5)}
-                    {columnMemory(5)}
-                  </Grid.Row>
-                )}
-              </Grid>
-            </Accordion.Title>
-          ) : (
-            <Accordion.Title className={style.accordionTitle}>
-              <Grid>
-                {columnTitle(3)}
-                {columnStatus(4)}
-                {testcase && (
-                  <>
-                    {columnScore(3)}
-                    {columnTime(3)}
-                    {columnMemory(3)}
-                  </>
-                )}
-              </Grid>
-            </Accordion.Title>
+        const columnMemory = (width: SemanticWIDTHS) =>
+          !hideTimeMemory &&
+          testcaseResult && (
+            <Grid.Column className={style.testcaseColumnMemory} width={width}>
+              <span
+                title={
+                  testcaseResult.memory == null
+                    ? null
+                    : (testcaseResult.memory || 0) + " K / " + testcaseResult.testcaseInfo.memoryLimit * 1024 + " K"
+                }
+              >
+                <Icon className={style.accordionTitleIcon} name="microchip" />
+                {formatFileSize((testcaseResult.memory || 0) * 1024, 1)}
+              </span>
+            </Grid.Column>
           );
-        })(),
-        content: !testcaseResult ? null : (
-          <LazyAccordionContent
-            className={style.accordionContent}
-            renderContent={() => (
-              <>
-                {testcaseResult.input && (
+
+        return isMobile ? (
+          <Accordion.Title className={style.accordionTitle + " " + style.accordionTitleTwoRows}>
+            <Grid>
+              <Grid.Row className={style.accordionTitleFirstRow}>
+                {columnTitle(6)}
+                {columnStatus(10)}
+              </Grid.Row>
+              <Grid.Row className={style.accordionTitleSecondRow}>
+                {columnScore(6)}
+                {columnTime(5)}
+                {columnMemory(5)}
+              </Grid.Row>
+            </Grid>
+          </Accordion.Title>
+        ) : (
+          <Accordion.Title className={style.accordionTitle}>
+            <Grid>
+              {columnTitle(3)}
+              {columnStatus(4)}
+              {columnScore(3)}
+              {columnTime(3)}
+              {columnMemory(3)}
+            </Grid>
+          </Accordion.Title>
+        );
+      })(),
+      content: !expandable ? null : (
+        <LazyAccordionContent
+          className={style.accordionContent}
+          renderContent={() => (
+            <>
+              {renderFile(true)}
+              {renderFile(false)}
+              {testcaseResult && (
+                <>
+                  <OmittableAnsiCodeBox title={_(".testcase.user_output")} ansiMessage={testcaseResult.userOutput} />
+                  <OmittableAnsiCodeBox title={_(".testcase.user_error")} ansiMessage={testcaseResult.userError} />
+                  {getAdditionalSections(testcaseResult)}
                   <OmittableAnsiCodeBox
-                    title={
-                      <>
-                        <strong>{_(".testcase.input")}</strong>
-                        {testcaseResult.testcaseInfo.inputFile && (
-                          <span
-                            className={"monospace " + style.fileNameWrapper}
-                            onClick={() => onDownload(testcaseResult.testcaseInfo.inputFile)}
-                          >
-                            <EmojiRenderer>
-                              <span className={style.fileName}>{testcaseResult.testcaseInfo.inputFile}</span>
-                            </EmojiRenderer>
-                            <Icon name="download" />
-                          </span>
-                        )}
-                      </>
-                    }
-                    ansiMessage={testcaseResult.input}
+                    title={_(".testcase.system_message")}
+                    ansiMessage={testcaseResult.systemMessage}
                   />
-                )}
-                {testcaseResult.output && (
-                  <OmittableAnsiCodeBox
-                    title={
-                      <>
-                        <strong>{_(".testcase.output")}</strong>
-                        {testcaseResult.testcaseInfo.outputFile && (
-                          <span
-                            className={"monospace " + style.fileNameWrapper}
-                            onClick={() => onDownload(testcaseResult.testcaseInfo.outputFile)}
-                          >
-                            <EmojiRenderer>
-                              <span className={style.fileName}>{testcaseResult.testcaseInfo.outputFile}</span>
-                            </EmojiRenderer>
-                            <Icon name="download" />
-                          </span>
-                        )}
-                      </>
-                    }
-                    ansiMessage={testcaseResult.output}
-                  />
-                )}
-                <OmittableAnsiCodeBox title={_(".testcase.user_output")} ansiMessage={testcaseResult.userOutput} />
-                <OmittableAnsiCodeBox title={_(".testcase.user_error")} ansiMessage={testcaseResult.userError} />
-                {getAdditionalSections(testcaseResult)}
-                <OmittableAnsiCodeBox
-                  title={_(".testcase.system_message")}
-                  ansiMessage={testcaseResult.systemMessage}
-                />
-              </>
-            )}
-          />
-        )
-      };
-    });
+                </>
+              )}
+            </>
+          )}
+        />
+      )
+    };
+  };
 
   const getTestcasesView = (
     testcases: TestcaseProgressReference[],
@@ -623,7 +617,15 @@ let SubmissionPage: React.FC<SubmissionPageProps> = props => {
   ) => (
     <Accordion
       className={className}
-      panels={[...leadingPanels, ...getTestcasesAccordionPanels(testcases, isSample, getAdditionalSections)]}
+      panels={[
+        ...leadingPanels,
+        ...testcases.map((testcase, index) => {
+          const result = progress.testcaseResult?.[testcase.testcaseHash];
+          const title = `${isSample ? _(".sample_testcase") : _(".testcase.title")} #${index + 1}`;
+          const status = testcase.waiting ? "Waiting" : testcase.running ? "Running" : result?.status || "Skipped";
+          return getTestcasePanel(index, title, status, result, getAdditionalSections);
+        })
+      ]}
     />
   );
 
@@ -773,7 +775,7 @@ let SubmissionPage: React.FC<SubmissionPageProps> = props => {
       };
     });
 
-  const getSubtasksView = (getAdditionalSections: GetAdditionalSectionsCallback) => {
+  const getOrdinaryTestcasesView = (getAdditionalSections: GetAdditionalSectionsCallback) => {
     if (subtasks.length === 0) return null;
     const leadingPanels = samples.length > 0 ? [getSamplePanel(getAdditionalSections)] : [];
     return subtasks.length === 1 ? (
@@ -789,6 +791,41 @@ let SubmissionPage: React.FC<SubmissionPageProps> = props => {
         className={"styled fluid " + style.accordion}
         panels={[...leadingPanels, ...getSubtasksAccordionPanels(getAdditionalSections)]}
       />
+    );
+  };
+
+  const getSubtasksView = (getAdditionalSections: GetAdditionalSectionsCallback) => {
+    const ordinary = getOrdinaryTestcasesView(getAdditionalSections);
+    const extra = progress?.extraTests;
+    const hasTestcases = !!extra?.testcases?.length;
+    if (!hasTestcases && !extra?.verdict) return ordinary;
+
+    const statuses = hasTestcases ? extra.testcases : [extra.verdict];
+    const panels = statuses.map((status, index) => {
+      const testcase = extra.testcaseDetails?.[index];
+      const result = testcase && progress.testcaseResult?.[testcase.testcaseHash];
+      const title = hasTestcases ? `${_(".testcase.title")} #${index + 1}` : _(".testcase.title");
+      const caseId = testcase?.caseId ?? (status === extra.verdict ? extra.failedCaseId : undefined);
+      return getTestcasePanel(
+        index,
+        title,
+        status,
+        result,
+        getAdditionalSections,
+        props.permissionRejudge ? caseId : undefined
+      );
+    });
+    return (
+      <>
+        {ordinary}
+        <section className={style.extraTestsResult}>
+          <h4>{hack(".extra_tests")}</h4>
+          <Accordion className={"styled fluid " + style.accordion} panels={panels} />
+          {progress.score != null && (
+            <p>{hack(".extra_tests_scores", { ordinary: extra.ordinaryScore, final: progress.score })}</p>
+          )}
+        </section>
+      </>
     );
   };
 
@@ -1071,7 +1108,6 @@ let SubmissionPage: React.FC<SubmissionPageProps> = props => {
           refDefaultCopyCodeBox={refDefaultCopyCodeBox}
         />
       )}
-      {!meta.remote && <ExtraTestResults extraTests={progress?.extraTests} score={progress?.score} />}
       {!meta.remote &&
         props.meta.problem.type === "Traditional" &&
         appState.currentUser &&

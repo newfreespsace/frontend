@@ -11,7 +11,6 @@ return {
   extra_test_inactive: "Inactive with the current settings",
   extra_tests_previous: "Previous page",
   extra_tests_next: "Next page",
-  extra_test_case: "Test case #{index}",
   extra_tests_scores: "Regular tests {ordinary} points · Final score {final}",
   history: "Hack history",
   history_event: {

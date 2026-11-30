@@ -29,7 +29,7 @@ function loadSubmissionPage(mocks) {
   const directory = path.resolve(__dirname, "../src/pages/submission/submission");
   return loadModule(path.join(directory, "SubmissionPage.tsx"), {
     ...mocks,
-    "./ExtraTestResults": loadModule(path.join(directory, "ExtraTestResults.tsx"), mocks)
+    "@/components/LazyAccordionContent": loadModule(path.resolve(__dirname, "../src/components/LazyAccordionContent.tsx"), mocks)
   });
 }
 
@@ -451,21 +451,34 @@ test("Hack history links the challenger and places the time after the localized 
 });
 
 test("submission detail renders extra results from the initial load, live updates and refresh", async t => {
-  const { React, el, panel, target, mocks, render } = await fixture(t);
+  const { React, el, panel, target, mocks, render, click } = await fixture(t);
   const { diff } = require("jsondiffpatch");
+  const extraCase = {
+    status: "WrongAnswer",
+    score: 35,
+    time: 9,
+    memory: 128,
+    testcaseInfo: { timeLimit: 1000, memoryLimit: 128 },
+    input: "extra input",
+    output: "expected output",
+    userOutput: "user output",
+    checkerMessage: "checker feedback"
+  };
   const running = {
     progressType: "Running",
     subtasks: [{ score: 100, fullScore: 100, testcases: [{ testcaseHash: "ordinary" }, { testcaseHash: "ordinary" }] }],
-    testcaseResult: { ordinary: { status: "Accepted" } },
+    testcaseResult: { ordinary: { ...extraCase, status: "Accepted", score: 100 } },
     extraTests: { ordinaryScore: 100, testcases: ["Accepted", "Running", "Waiting"] }
   };
   const response = {
-    meta: { id: target.id, problem: { type: "Traditional" }, submitter: { id: 4 } },
+    meta: { id: target.id, problem: { id: 12, type: "Traditional" }, submitter: { id: 4 } },
     progress: running,
     progressSubscriptionKey: "progress-key"
   };
   let receive;
   let reconnect;
+  const downloads = [];
+  const savedFiles = [];
   const routes = loadSubmissionPage({
     ...mocks,
     "@/api": { default: { submission: { getSubmissionDetail: async () => ({ response }) } }, __esModule: true },
@@ -483,8 +496,20 @@ test("submission detail renders extra results from the initial load, live update
     },
     "@/utils/submissionCelebration": { consumeSubmissionCelebration: () => false },
     "@/components/StatusText": { default: ({ status }) => el("span", null, status), __esModule: true },
+    "@/components/CodeBox": { OmittableAnsiCodeBox: ({ title, ansiMessage }) => ansiMessage && el("div", null, title, el("pre", null, ansiMessage)) },
+    "@/components/EmojiRenderer": { EmojiRenderer: ({ children }) => children },
+    "@/utils/formatFileSize": { default: bytes => `${bytes / 1024} K`, __esModule: true },
     "@/interfaces/SubmissionStatus": { SubmissionStatus: { Accepted: "Accepted" } },
     "@/hack/HackPanel": panel,
+    "@/hack/api": {
+      hackApi: {
+        downloadExtraTestFile: async (...args) => {
+          downloads.push(args);
+          return { response: "downloaded file" };
+        }
+      },
+      saveHackFile: (...args) => savedFiles.push(args)
+    },
     "../componments/SubmissionItem": {
       SubmissionHeader: () => null,
       SubmissionItem: ({ statusText }) => el("tr", null, el("td", { id: "status" }, statusText))
@@ -492,16 +517,16 @@ test("submission detail renders extra results from the initial load, live update
     "../common": { SubmissionProgressType: { Running: "Running", Finished: "Finished" } },
     "./SubmissionPage.module.less": { extraTestsResult: "extra-tests-result" },
     "./types/TraditionalProblemSubmissionView": {
-      default: () => el("div", { id: "ordinary-result" }),
+      default: ({ getSubtasksView }) => getSubtasksView(result => el("div", null, result.checkerMessage)),
       __esModule: true
     }
   });
   const load = () => routes.default({ params: { id: String(target.id) } });
-  const extraSection = () => document.querySelector("#ordinary-result + .extra-tests-result");
-  const caseRows = () => Array.from(extraSection().querySelectorAll("li"), row => row.textContent);
+  const extraSection = () => document.querySelector(".ui.accordion + .extra-tests-result");
+  const caseRows = () => Array.from(extraSection().querySelectorAll(".title"), row => row.textContent);
   await render(await load());
   assert.equal(document.querySelector("#status").textContent, "Running 3/5");
-  assert.deepEqual(caseRows(), [".extra_test_case 1Accepted", ".extra_test_case 2Running", ".extra_test_case 3Waiting"]);
+  assert.deepEqual(caseRows(), [".testcase.title #1Accepted", ".testcase.title #2Running", ".testcase.title #3Waiting"]);
   assert.equal(extraSection().querySelector("p"), null);
 
   const finished = {
@@ -509,22 +534,48 @@ test("submission detail renders extra results from the initial load, live update
     progressType: "Finished",
     status: "PartiallyCorrect",
     score: 97,
-    extraTests: { ordinaryScore: 100, verdict: "WrongAnswer", testcases: ["Accepted", "WrongAnswer", "Skipped"] }
+    testcaseResult: { ...running.testcaseResult, "extra-test:52": extraCase },
+    extraTests: {
+      ordinaryScore: 100,
+      verdict: "WrongAnswer",
+      testcases: ["Accepted", "WrongAnswer", "Skipped"],
+      testcaseDetails: { 1: { caseId: 52, testcaseHash: "extra-test:52" } }
+    }
   };
   const firstMessage = { progressDetail: running };
   const finalMessage = { progressDetail: finished };
   await React.act(async () => receive(target.id, diff(undefined, firstMessage)));
   await React.act(async () => receive(target.id, diff(firstMessage, finalMessage)));
-  assert.deepEqual(caseRows(), [".extra_test_case 1Accepted", ".extra_test_case 2WrongAnswer", ".extra_test_case 3Skipped"]);
-  assert.equal(extraSection().querySelector("p").textContent, ".extra_tests_scores 100 97");
+  assert.deepEqual(caseRows(), [".testcase.title #1Accepted", ".testcase.title #2WrongAnswer35 pts9 ms128 K", ".testcase.title #3Skipped"]);
+  assert.equal(extraSection().lastElementChild.textContent, ".extra_tests_scores 100 97");
   reconnect();
   await React.act(async () => receive(target.id, diff(undefined, finalMessage)));
-  assert.equal(extraSection().querySelector("p").textContent, ".extra_tests_scores 100 97");
+  await click(extraSection().querySelectorAll(".title")[1]);
+  assert.match(extraSection().querySelector(".content.active").textContent, /extra input.*expected output.*user output.*checker feedback/);
+  assert.equal(extraSection().querySelector("button"), null);
 
-  response.progress = { ...finished, extraTests: { ordinaryScore: 100, verdict: "WrongAnswer" } };
+  response.permissionRejudge = true;
+  response.progress = finished;
   await render(await load());
-  assert.deepEqual(caseRows(), []);
-  assert.equal(extraSection().textContent, ".extra_testsWrongAnswer.extra_tests_scores 100 97");
+  await click(extraSection().querySelectorAll(".title")[1]);
+  const downloadButtons = extraSection().querySelectorAll("button");
+  await click(downloadButtons[0]);
+  await click(downloadButtons[1]);
+  assert.deepEqual(downloads, [[12, 52, true], [12, 52, false]]);
+  assert.deepEqual(savedFiles, [["extra-52.in", "downloaded file"], ["extra-52.out", "downloaded file"]]);
+
+  response.progress = { ...finished, extraTests: { ordinaryScore: 100, verdict: "WrongAnswer", failedCaseId: 52 } };
+  await render(await load());
+  assert.deepEqual(caseRows(), [".testcase.titleWrongAnswer"]);
+  await click(extraSection().querySelector(".title"));
+  assert.equal(extraSection().querySelectorAll("button").length, 2);
+
+  response.permissionRejudge = false;
+  const { input, output, userOutput, ...hiddenCase } = extraCase;
+  response.progress = { ...finished, testcaseResult: { ...finished.testcaseResult, "extra-test:52": hiddenCase } };
+  await render(await load());
+  await click(extraSection().querySelectorAll(".title")[1]);
+  assert.equal(extraSection().querySelector(".content.active").textContent, "checker feedback");
 
   response.progress = {
     ...finished,
@@ -533,8 +584,8 @@ test("submission detail renders extra results from the initial load, live update
     extraTests: { ordinaryScore: 100, testcases: ["Accepted"] }
   };
   await render(await load());
-  assert.deepEqual(caseRows(), [".extra_test_case 1Accepted"]);
-  assert.equal(extraSection().querySelector("p").textContent, ".extra_tests_scores 100 100");
+  assert.deepEqual(caseRows(), [".testcase.title #1Accepted"]);
+  assert.equal(extraSection().lastElementChild.textContent, ".extra_tests_scores 100 100");
 });
 
 test("submission details honor the server decision and only eligible ACs show the Hack form", async t => {
