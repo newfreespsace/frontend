@@ -36,7 +36,7 @@ export interface HackProfile {
   extraTestsEnabled?: boolean;
   inputLimit: number;
   validator?: Program;
-  reference?: Program;
+  reference?: Program & { useStandardIo?: boolean };
 }
 
 export interface ExtraTestList {

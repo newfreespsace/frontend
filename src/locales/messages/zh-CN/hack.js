@@ -37,6 +37,7 @@ return {
   input_limit: "输入上限（MB）",
   validator: "输入校验器",
   reference: "标准程序",
+  reference_standard_io: "标程使用标准输入输出",
   validator_exit: "校验器从标准输入读取。退出码 0 表示有效，1 表示无效。",
   save: "保存 Hack 设置",
   saved: "已保存",

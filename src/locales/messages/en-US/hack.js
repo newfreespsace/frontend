@@ -38,6 +38,7 @@ return {
   input_limit: "Input limit (MB)",
   validator: "Input validator",
   reference: "Reference solution",
+  reference_standard_io: "Use standard I/O for the reference solution",
   validator_exit: "The validator reads standard input. Exit with 0 for valid input or 1 for invalid input.",
   save: "Save Hack settings",
   saved: "Saved",

@@ -33,7 +33,7 @@ export default function HackSettings({ problemId }: { problemId: number }) {
         setProfile({
           ...response,
           validator: response.validator ?? createProgram(CodeLanguage.Cpp),
-          reference: response.reference ?? createProgram(CodeLanguage.Cpp)
+          reference: response.reference ?? { ...createProgram(CodeLanguage.Cpp), useStandardIo: true }
         });
     });
     return () => {
@@ -79,7 +79,7 @@ export default function HackSettings({ problemId }: { problemId: number }) {
             text: codeLanguage(`.${language}.name`)
           }))}
           onChange={(_, { value: language }) =>
-            setProfile({ ...profile, [key]: createProgram(language as CodeLanguage, value.code) })
+            setProfile({ ...profile, [key]: { ...value, ...createProgram(language as CodeLanguage, value.code) } })
           }
         />
         <Form.TextArea
@@ -90,10 +90,19 @@ export default function HackSettings({ problemId }: { problemId: number }) {
           aria-describedby={key === "validator" ? `${formId}-validator-help` : undefined}
           onChange={(_, { value: code }) => setProfile({ ...profile, [key]: { ...value, code: String(code) } })}
         />
-        {key === "validator" && (
+        {key === "validator" ? (
           <p className={style.description} id={`${formId}-validator-help`}>
             {_(".validator_exit")}
           </p>
+        ) : (
+          <Form.Checkbox
+            id={`${formId}-reference-standard-io`}
+            label={_(".reference_standard_io")}
+            checked={!!profile.reference.useStandardIo}
+            onChange={(_, { checked }) =>
+              setProfile({ ...profile, reference: { ...profile.reference, useStandardIo: !!checked } })
+            }
+          />
         )}
       </section>
     );

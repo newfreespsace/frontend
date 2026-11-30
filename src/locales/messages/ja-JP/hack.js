@@ -38,6 +38,7 @@ return {
   input_limit: "入力の上限（MB）",
   validator: "入力検証プログラム",
   reference: "参照解答",
+  reference_standard_io: "参照解答で標準入出力を使用",
   validator_exit: "入力検証は標準入力を使います。有効なら終了コード 0、無効なら 1 を返します。",
   save: "Hack 設定を保存",
   saved: "保存しました",

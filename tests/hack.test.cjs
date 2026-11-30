@@ -172,7 +172,10 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
           extraTestsEnabled: false,
           inputLimit: 1048576,
           validator: { language: "cpp", code: "validator", compileAndRunOptions: { std: "c++14" } },
-          reference: { language: "cpp", code: "reference", compileAndRunOptions: { compiler: "g++" } }
+          reference:
+            request.id === 12
+              ? { language: "cpp", code: "reference", compileAndRunOptions: { compiler: "g++" } }
+              : undefined
         }
       };
     },
@@ -231,6 +234,9 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
   assert.equal(validator.value, "validator");
   assert.equal(reference.value, "reference");
   assert.equal(document.getElementById(validator.getAttribute("aria-describedby")).textContent, ".validator_exit");
+  const standardIo = [...document.querySelectorAll("label")].find(label => label.textContent === ".reference_standard_io");
+  assert.equal(document.getElementById(standardIo.htmlFor).checked, false);
+  await click(standardIo);
   const language = document.querySelector('[aria-label=".reference · .code_language"]');
   const python = [...language.querySelectorAll(".menu .item")].find(item => item.textContent === ".python.name");
   await click(python);
@@ -247,6 +253,10 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
   assert.deepEqual(writes[0].validator, { language: "cpp", code: "updated", compileAndRunOptions: { std: "c++14" } });
   assert.equal(writes[0].reference.language, "python");
   assert.equal(writes[0].reference.code, "reference");
+  assert.equal(writes[0].reference.useStandardIo, true);
+  await click(standardIo);
+  await click(button(".save"));
+  assert.equal(writes[1].reference.useStandardIo, false);
   t.mock.method(window, "prompt", () => "Invalid fixture");
   await click(button(".extra_test_remove"));
   assert.deepEqual(removals, [{ problemId: 12, id: 19, reason: "Invalid fixture" }]);
@@ -263,6 +273,10 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
   await render(await routes.byDisplayId({ params: { displayId: "12" } }));
   assert.equal(document.body.textContent, "submission-method");
   assert.deepEqual(reads, [{ id: 12 }]);
+
+  await render(el(settings.default, { problemId: 13 }));
+  const defaultStandardIo = [...document.querySelectorAll("label")].find(label => label.textContent === ".reference_standard_io");
+  assert.equal(document.getElementById(defaultStandardIo.htmlFor).checked, true);
 });
 
 test("My Hacks opens from the last menu item and puts counterexample input after the record details", async t => {
