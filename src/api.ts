@@ -8,6 +8,7 @@ export interface ApiResponse<T> {
   requestError?: ToBeLocalizedText;
   errorCode?: string;
   response?: T;
+  remaining?: number;
 }
 
 async function request<T>(
@@ -15,7 +16,8 @@ async function request<T>(
   method: "get" | "post",
   params?: any,
   body?: any,
-  recaptchaToken?: string
+  recaptchaToken?: string,
+  transfer?: "upload" | "download"
 ): Promise<ApiResponse<T>> {
   let response: any;
   const requestToken = appState.token;
@@ -24,9 +26,10 @@ async function request<T>(
       withCredentials: true,
       method: method,
       params: params,
-      data: body && JSON.stringify(body),
+      data: transfer === "upload" ? body : body && JSON.stringify(body),
+      responseType: transfer === "download" ? "blob" : undefined,
       headers: {
-        "Content-Type": "application/json",
+        "Content-Type": transfer === "upload" ? "application/octet-stream" : "application/json",
         Authorization: requestToken && `Bearer ${requestToken}`,
         ...(recaptchaToken ? { "X-Recaptcha-Token": recaptchaToken } : {})
       },
@@ -40,6 +43,13 @@ async function request<T>(
   }
 
   if (response.status < 200 || response.status >= 300) {
+    if (transfer === "download") {
+      try {
+        response.data = await new Response(response.data).json();
+      } catch {
+        response.data = undefined;
+      }
+    }
     const errorCode =
       typeof response.data?.message === "string" && /^HACK_[A-Z_]+$/.test(response.data.message)
         ? (response.data.message as string)
@@ -74,11 +84,23 @@ async function request<T>(
     };
   }
 
+  if (transfer === "download") {
+    const remaining = response.headers["x-hack-download-remaining"];
+    return { response: response.data, remaining: remaining == null ? undefined : Number(remaining) };
+  }
   return response.data === "" ? {} : { response: response.data };
 }
 
 import * as api from "./api-generated";
 export default api;
+
+export function uploadApiFile<T>(path: string, file: File) {
+  return request<T>(path, "post", null, file, undefined, "upload");
+}
+
+export function downloadApiFile(path: string, query?: Record<string, boolean>) {
+  return request<Blob>(path, "get", query, undefined, undefined, "download");
+}
 
 export function createPostApi<BodyType, ResponseType>(
   path: string,

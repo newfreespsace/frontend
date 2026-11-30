@@ -1,4 +1,4 @@
-import { createPostApi } from "@/api";
+import { createPostApi, downloadApiFile, uploadApiFile } from "@/api";
 import { CodeLanguage } from "@/interfaces/CodeLanguage";
 
 export interface HackRecord {
@@ -13,6 +13,8 @@ export interface HackRecord {
   canCancel: boolean;
   canDownload: boolean;
   canRevoke: boolean;
+  hasInput?: boolean;
+  inputFile?: boolean;
   input?: string;
 }
 
@@ -38,9 +40,22 @@ export interface HackProfile {
 }
 
 export interface ExtraTestList {
-  tests: { id: number; sourceHackId: number; active: boolean }[];
+  tests: { id: number; sourceHackId: number; sourceSubmissionId?: number; active: boolean }[];
   rejudging: boolean;
   failures: number;
+}
+
+export const BYTES_PER_HACK_MB = 1024 * 1024;
+
+export function saveHackFile(name: string, file: Blob) {
+  const url = URL.createObjectURL(file);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export const hackApi = {
@@ -53,12 +68,13 @@ export const hackApi = {
     false
   ),
   create: createPostApi<{ id: number; input: string }, HackRecord>("hack/create", false),
+  upload: (id: number, file: File) => uploadApiFile<HackRecord>(`hack/upload/${id}`, file),
   mine: createPostApi<{ id?: number; before?: number }, HackRecord[]>("hack/mine", false),
   history: createPostApi<{ id: number; before?: number }, HackRecord[]>("hack/history", false),
-  download: createPostApi<
-    { id: number; input: boolean; output: boolean },
-    { files: { name: string; data: string }[]; remaining?: number; error?: string }
-  >("hack/download", false),
+  downloadFile: (id: number, input: boolean, own = false) =>
+    downloadApiFile(`hack/file/${id}/${input ? "input" : "output"}`, own ? { own } : undefined),
+  downloadExtraTestFile: (problemId: number, id: number, input: boolean) =>
+    downloadApiFile(`hack/extraTestFile/${problemId}/${id}/${input ? "input" : "output"}`),
   cancel: createPostApi<{ id: number }, { success: boolean }>("hack/cancel", false),
   revoke: createPostApi<{ id: number; reason: string }, { success: boolean }>("hack/revoke", false),
   profile: createPostApi<{ id: number }, HackProfile>("hack/profile", false),

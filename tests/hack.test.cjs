@@ -5,6 +5,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const esbuild = require("esbuild");
 const { JSDOM } = require("jsdom");
+const BYTES_PER_HACK_MB = 1024 * 1024;
 
 function loadModule(filename, mocks) {
   const source = esbuild.transformSync(fs.readFileSync(filename, "utf8"), {
@@ -63,21 +64,23 @@ async function fixture(t) {
     },
     "@/utils/hooks": {
       Link: ({ href, children }) => el("a", { href }, children),
-      useLocalizer: () => (key, values) => key === ".size" ? `${values.bytes}/${values.limit}` : key
+      useLocalizer: () => (key, values) => key === ".size" ? `${values.bytes}/${values.limit} MB` : key
     }
   };
   const api = {
     targets: async () => ({ response: { enabled: true, inputLimit: 100, targets: [target] } }),
     target: async () => ({ response: { target: { ...target, inputLimit: 100 } } }),
+    history: async () => ({ response: [] }),
     mine: async () => ({ response: [] })
   };
   const panel = loadModule(path.resolve(__dirname, "../src/hack/HackPanel.tsx"), {
     ...mocks,
-    "./api": { hackApi: api },
+    "./api": { hackApi: api, BYTES_PER_HACK_MB, saveHackFile() {} },
     "./HackPanel.module.less": {
       recordHeader: "hack-record-header",
       recordDetails: "hack-record-details",
-      recordActions: "hack-record-actions"
+      recordActions: "hack-record-actions",
+      recordDownloads: "hack-record-downloads"
     }
   });
   const render = view => React.act(async () => root.render(view));
@@ -186,7 +189,7 @@ test("judge settings put the Hack profile after the ordinary editor and save bot
   const settings = loadModule(filepath("hack/HackSettings.tsx"), {
     ...mocks,
     "@/interfaces/CodeLanguage": languages,
-    "./api": { hackApi: profileMock }
+    "./api": { hackApi: profileMock, BYTES_PER_HACK_MB, saveHackFile() {} }
   });
   const editor = label =>
     Object.assign(() => el("div", null, label), {
@@ -270,7 +273,10 @@ test("My Hacks opens from the last menu item and puts counterexample input after
     mineCalls.push(request);
     if (request.id) return { response: [{ input: "1\n  2\n" }] };
     return {
-      response: [{ id: 88, targetSubmissionId: 31, state: "InvalidInput", createdAt: "2026-11-27T00:00:00Z" }]
+      response: [
+        { id: 88, targetSubmissionId: 31, state: "Succeeded", hasInput: true, createdAt: "2026-11-27T00:00:00Z" },
+        { id: 87, targetSubmissionId: 31, state: "Failed", hasInput: false, createdAt: "2026-11-27T00:00:00Z" }
+      ]
     };
   };
   await render(
@@ -291,6 +297,7 @@ test("My Hacks opens from the last menu item and puts counterexample input after
   const header = document.querySelector(".modal .hack-record-header");
   assert.match(header.firstElementChild.textContent, /#88 \/ #31/);
   assert.equal(header.lastElementChild.className, "hack-record-actions");
+  assert.equal(document.querySelectorAll(".modal .hack-record-actions").length, 1);
   const inputButton = header.lastElementChild.querySelector("button");
   assert.equal(inputButton.textContent, ".input");
   await click(inputButton);
@@ -300,36 +307,89 @@ test("My Hacks opens from the last menu item and puts counterexample input after
   assert.equal(document.querySelector(".modal pre"), null);
 });
 
-test("Hack history puts both authorized download buttons after the record details on the same row", async t => {
+test("Hack history groups authorized downloads and revocation on the record row", async t => {
   const { el, panel, api, target, render, click } = await fixture(t);
   const requests = [];
+  const revocations = [];
   api.history = async () => ({
     response: [
-      { id: 88, state: "Failed", createdAt: target.time, canDownload: true },
-      { id: 87, state: "InvalidInput", createdAt: target.time, canDownload: false }
+      { id: 88, state: "Succeeded", createdAt: target.time, canDownload: true, canRevoke: true },
+      { id: 87, state: "Succeeded", createdAt: target.time, canDownload: true },
+      { id: 86, state: "Succeeded", createdAt: target.time, canRevoke: true },
+      { id: 85, state: "InvalidInput", createdAt: target.time }
     ]
   });
-  api.download = async request => {
-    requests.push(request);
-    return { response: { files: [] } };
+  api.downloadFile = async (id, input) => {
+    requests.push({ id, input });
+    return { response: new Blob() };
   };
+  api.revoke = async request => {
+    revocations.push(request);
+    return { response: { success: true } };
+  };
+  t.mock.method(window, "prompt", () => "  Reviewed  ");
 
   await render(el(panel.HackHistory, { id: target.id, onChange() {} }));
-  const [downloadable, invalid] = document.querySelectorAll(".hack-record-header");
-  assert.match(downloadable.firstElementChild.textContent, /#88.*\.state\.Failed/);
-  assert.equal(downloadable.firstElementChild.className, "hack-record-details");
-  const downloads = downloadable.lastElementChild;
-  assert.equal(downloads.className, "hack-record-actions");
+  const [manageable, downloadOnly, revokeOnly, invalid] = document.querySelectorAll(".hack-record-header");
+  assert.match(manageable.firstElementChild.textContent, /#88.*\.state\.Succeeded/);
+  assert.equal(manageable.firstElementChild.className, "hack-record-details");
+  const actions = manageable.lastElementChild;
+  assert.equal(actions.className, "hack-record-actions");
+  const [downloads, revoke] = actions.children;
+  assert.equal(downloads.className, "hack-record-downloads");
   const [input, output] = downloads.querySelectorAll("button");
   assert.deepEqual([input.textContent, output.textContent], [".download_input", ".download_output"]);
+  assert.equal(revoke.textContent, ".revoke");
+  assert.equal(downloadOnly.lastElementChild.querySelectorAll("button").length, 2);
+  assert.equal(revokeOnly.querySelector(".hack-record-actions button").textContent, ".revoke");
   assert.equal(invalid.querySelector("button"), null);
 
   await click(input);
   await click(output);
+  await click(revoke);
   assert.deepEqual(requests, [
-    { id: 88, input: true, output: false },
-    { id: 88, input: false, output: true }
+    { id: 88, input: true },
+    { id: 88, input: false }
   ]);
+  assert.deepEqual(revocations, [{ id: 88, reason: "Reviewed" }]);
+});
+
+test("submission detail shows an extra test failure below the spaced ordinary result", async t => {
+  const { el, panel, target, mocks, render } = await fixture(t);
+  const response = {
+    meta: { id: target.id, problem: { type: "Traditional" }, submitter: { id: 4 }, score: 97 },
+    progress: {
+      progressType: "Finished",
+      status: "PartiallyCorrect",
+      score: 97,
+      extraTests: { ordinaryScore: 100, verdict: "WrongAnswer" }
+    }
+  };
+  const routes = loadModule(path.resolve(__dirname, "../src/pages/submission/submission/SubmissionPage.tsx"), {
+    ...mocks,
+    "@/api": { default: { submission: { getSubmissionDetail: async () => ({ response }) } }, __esModule: true },
+    "@/AppRouter": { defineRoute: load => load, RouteError: Error },
+    "@/utils/hooks": {
+      useLocalizer: () => (key, values) => values ? `${key} ${values.ordinary} ${values.final}` : key,
+      useNavigationChecked: () => ({}),
+      useSocket() {},
+      useScreenWidthWithin: () => true
+    },
+    "@/utils/submissionCelebration": { consumeSubmissionCelebration: () => false },
+    "@/components/StatusText": { default: ({ status }) => el("span", null, status), __esModule: true },
+    "@/interfaces/SubmissionStatus": { SubmissionStatus: { Accepted: "Accepted" } },
+    "@/hack/HackPanel": panel,
+    "../componments/SubmissionItem": { SubmissionHeader: () => null, SubmissionItem: () => null },
+    "../common": { SubmissionProgressType: { Finished: "Finished" } },
+    "./SubmissionPage.module.less": { extraTestsResult: "extra-tests-result" },
+    "./types/TraditionalProblemSubmissionView": {
+      default: () => el("div", { id: "ordinary-result" }),
+      __esModule: true
+    }
+  });
+  await render(await routes.default({ params: { id: String(target.id) } }));
+  const summary = document.querySelector("#ordinary-result + .extra-tests-result");
+  assert.equal(summary.textContent, ".extra_tests_result 100 97 WrongAnswer");
 });
 
 test("submission details honor the server decision and only eligible ACs show the Hack form", async t => {
@@ -384,7 +444,7 @@ test("Hack input preserves whitespace by default and uses cleaned bytes only whe
   assert.equal(document.querySelector("#hack-clean-whitespace").checked, false);
   assert.equal(document.querySelectorAll('input[type="checkbox"], input[type="radio"]').length, 1);
   await setInput(input);
-  assert.match(document.body.textContent, new RegExp(`${Buffer.byteLength(input)}/100`));
+  assert.match(document.querySelector("form p").textContent, /MB$/);
   await click(button(".send"));
   assert.deepEqual(writes, [{ id: target.id, input }]);
   assert.equal(button(".send").disabled, true);
@@ -399,11 +459,42 @@ test("Hack input preserves whitespace by default and uses cleaned bytes only whe
   await click(checkboxLabel);
   assert.equal(document.querySelector("#hack-clean-whitespace").checked, true);
   assert.equal(document.querySelector("textarea").value, input);
-  assert.match(document.body.textContent, new RegExp(`${limit}/${limit}`));
+  const [used, maximum] = document.querySelector("form p").textContent.replace(" MB", "").split("/");
+  assert.equal(used, maximum);
   assert.equal(button(".send").disabled, false);
   await click(checkboxLabel);
   assert.equal(button(".send").disabled, true);
   await click(checkboxLabel);
   await click(button(".send"));
   assert.deepEqual(writes[1], { id: target.id, input: cleaned });
+});
+
+test("Hack file submission shows MB and enforces the 64 MB file limit", async t => {
+  const { React, el, panel, api, target, render, click, button } = await fixture(t);
+  const limit = 64 * BYTES_PER_HACK_MB;
+  const uploads = [];
+  api.target = async () => ({ response: { target: { ...target, inputLimit: limit } } });
+  api.upload = async (id, file) => {
+    uploads.push({ id, file });
+    return { response: { id: 88, targetSubmissionId: id, state: "Queued", createdAt: target.time } };
+  };
+  await render(el(panel.HackSubmissionPanel, { id: target.id, eligible: true }));
+  const input = document.querySelector('input[type="file"]');
+  const select = async size => {
+    const file = new window.File(["1\n"], "sample.in");
+    Object.defineProperty(file, "size", { value: size });
+    await React.act(async () => {
+      Object.defineProperty(input, "files", { configurable: true, value: [file] });
+      input.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    return file;
+  };
+  await select(limit + 1);
+  assert.equal(button(".send").disabled, true);
+  const file = await select(limit);
+  assert.equal(document.querySelector("form p").textContent, "64/64 MB");
+  assert.equal(document.querySelector("textarea").disabled, true);
+  assert.equal(document.querySelector("#hack-clean-whitespace").disabled, true);
+  await click(button(".send"));
+  assert.deepEqual(uploads, [{ id: target.id, file }]);
 });

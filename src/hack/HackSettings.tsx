@@ -4,7 +4,7 @@ import { Button, Form, Header, List, Message, Segment } from "semantic-ui-react"
 import { CodeLanguage, compileAndRunOptions } from "@/interfaces/CodeLanguage";
 import { useLocalizer } from "@/utils/hooks";
 
-import { ExtraTestList, HackProfile, Program, hackApi } from "./api";
+import { BYTES_PER_HACK_MB, ExtraTestList, HackProfile, Program, hackApi, saveHackFile } from "./api";
 import style from "./HackSettings.module.less";
 
 const createProgram = (language: CodeLanguage, code = ""): Program => ({
@@ -20,12 +20,14 @@ export default function HackSettings({ problemId }: { problemId: number }) {
   const codeLanguage = useLocalizer("code_language");
   const formId = useId();
   const [profile, setProfile] = useState<HackProfile>();
+  const [inputLimitMb, setInputLimitMb] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string }>();
   const [savedVersion, setSavedVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
+    setInputLimitMb(undefined);
     hackApi.profile({ id: problemId }).then(({ response }) => {
       if (active && response)
         setProfile({
@@ -114,11 +116,15 @@ export default function HackSettings({ problemId }: { problemId: number }) {
             id={`${formId}-input-limit`}
             className={style.inputLimit}
             type="number"
-            min={1}
-            max={4 * 1024 * 1024}
+            min={1 / BYTES_PER_HACK_MB}
+            max={64}
+            step="any"
             label={_(".input_limit")}
-            value={profile.inputLimit}
-            onChange={(_, { value }) => setProfile({ ...profile, inputLimit: Number(value) })}
+            value={inputLimitMb ?? profile.inputLimit / BYTES_PER_HACK_MB}
+            onChange={(_, { value }) => {
+              setInputLimitMb(String(value));
+              setProfile({ ...profile, inputLimit: Math.round(Number(value) * BYTES_PER_HACK_MB) });
+            }}
           />
         </div>
         <Form.Checkbox
@@ -144,7 +150,7 @@ export default function HackSettings({ problemId }: { problemId: number }) {
   );
 }
 
-function ExtraTestManager({ problemId }: { problemId: number }) {
+export function ExtraTestManager({ problemId, showEmpty = false }: { problemId: number; showEmpty?: boolean }) {
   const _ = useLocalizer("hack");
   const [page, setPage] = useState<ExtraTestList>();
   const [before, setBefore] = useState<number>();
@@ -181,22 +187,44 @@ function ExtraTestManager({ problemId }: { problemId: number }) {
     }
   };
 
-  if (!page || (!page.tests.length && !page.rejudging && !page.failures && !previous.length)) return null;
+  const download = async (id: number, input: boolean) => {
+    setError(false);
+    setBusy(true);
+    try {
+      const { response } = await hackApi.downloadExtraTestFile(problemId, id, input);
+      if (!response) setError(true);
+      else saveHackFile(`extra-${id}.${input ? "in" : "out"}`, response);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!page || (!showEmpty && !page.tests.length && !page.rejudging && !page.failures && !previous.length)) return null;
   return (
     <section>
       <Header as="h4" content={_(".extra_tests")} />
       {error && <Message negative content={_(".error")} />}
       {page.rejudging && <p role="status">{_(".extra_tests_rejudging")}</p>}
       {!!page.failures && <Message warning content={_(".extra_tests_errors", { count: page.failures })} />}
+      {!page.tests.length && <Message content={_(".extra_tests_empty")} />}
       <List divided verticalAlign="middle">
         {page.tests.map(test => (
           <List.Item key={test.id}>
             <List.Content floated="right">
+              <Button size="small" disabled={busy} onClick={() => void download(test.id, true)}>
+                {_(".download_input")}
+              </Button>
+              <Button size="small" disabled={busy} onClick={() => void download(test.id, false)}>
+                {_(".download_output")}
+              </Button>
               <Button size="small" disabled={busy} onClick={() => remove(test.id)}>
                 {_(".extra_test_remove")}
               </Button>
             </List.Content>
             <List.Content>{_(".extra_test_item", { id: test.id, hack: test.sourceHackId })}</List.Content>
+            {test.sourceSubmissionId && (
+              <List.Description>{_(".extra_test_submission", { id: test.sourceSubmissionId })}</List.Description>
+            )}
             {!test.active && <List.Description>{_(".extra_test_inactive")}</List.Description>}
           </List.Item>
         ))}

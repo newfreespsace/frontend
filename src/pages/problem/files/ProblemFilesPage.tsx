@@ -1,4 +1,5 @@
 import { isRemoteProblem } from "@/remote-judge/api";
+import { ExtraTestManager } from "@/hack/HackSettings";
 import React, { useEffect, useState, useRef } from "react";
 import {
   Dropdown,
@@ -904,6 +905,9 @@ let ProblemFilesPage: React.FC<ProblemFilesPageProps> = props => {
         onDeleteFiles={filenames => onDeleteFiles("TestData", setFileListTestData, filenames)}
         onUploadFiles={files => onUploadFiles("TestData", fileListTestData, setFileListTestData, files)}
       />
+      {canManageFiles && props.problem.meta.type === "Traditional" && (
+        <ExtraTestManager problemId={props.problem.meta.id} showEmpty />
+      )}
     </>
   );
 

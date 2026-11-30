@@ -1,26 +1,17 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Form, Header, Label, Loader, Menu, Message, Modal, Segment } from "semantic-ui-react";
 
 import { appState } from "@/appState";
 import { useLocalizer } from "@/utils/hooks";
 import StatusText from "@/components/StatusText";
 
-import { HackRecord, hackApi } from "./api";
+import { BYTES_PER_HACK_MB, HackRecord, hackApi, saveHackFile } from "./api";
 import style from "./HackPanel.module.less";
 
 const isPending = (record: HackRecord) => record?.state === "Queued" || record?.state === "Running";
 
-function saveFile(name: string, content: string) {
-  const bytes = Uint8Array.from(window.atob(content), character => character.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+const formatSize = (bytes: number) =>
+  (bytes / BYTES_PER_HACK_MB).toLocaleString(undefined, { maximumSignificantDigits: 3 });
 
 function HackRows({ records, onChange, own }: { records: HackRecord[]; onChange: () => void; own?: boolean }) {
   const _ = useLocalizer("hack");
@@ -40,15 +31,15 @@ function HackRows({ records, onChange, own }: { records: HackRecord[]; onChange:
     }
   };
 
-  const download = async (id: number, input: boolean) => {
-    const { response } = await hackApi.download({ id, input, output: !input });
-    if (!response) throw new Error();
-    if (response.error) {
+  const download = async (id: number, input: boolean, ownFile = false) => {
+    const { response, remaining, errorCode } = await hackApi.downloadFile(id, input, ownFile);
+    if (errorCode === "HACK_DOWNLOAD_LIMIT") {
       setNotice({ error: true, text: _(".download_limit") });
-    } else {
-      response.files.forEach(file => saveFile(file.name, file.data));
-      if (response.remaining != null) setNotice({ error: false, text: _(".remaining", { count: response.remaining }) });
+      return;
     }
+    if (!response) throw new Error();
+    saveHackFile(`hack-${id}.${input ? "in" : "out"}`, response);
+    if (remaining != null) setNotice({ error: false, text: _(".remaining", { count: remaining }) });
   };
 
   if (!records.length) return <Message content={_(".empty_records")} />;
@@ -86,25 +77,29 @@ function HackRows({ records, onChange, own }: { records: HackRecord[]; onChange:
               {record.challengerId != null && <Label basic>#{record.challengerId}</Label>}
               <span>{new Date(record.createdAt).toLocaleString()}</span>
             </div>
-            {(own || record.canDownload) && (
+            {((own && record.hasInput !== false) || record.canDownload || record.canRevoke) && (
               <div className={style.recordActions}>
-                {record.canDownload &&
-                  [true, false].map(input => (
-                    <Button
-                      key={String(input)}
-                      size="mini"
-                      disabled={busy === record.id}
-                      onClick={() => act(record.id, () => download(record.id, input))}
-                    >
-                      {_(input ? ".download_input" : ".download_output")}
-                    </Button>
-                  ))}
-                {own && (
+                {record.canDownload && (
+                  <div className={style.recordDownloads}>
+                    {[true, false].map(input => (
+                      <Button
+                        key={String(input)}
+                        size="mini"
+                        disabled={busy === record.id}
+                        onClick={() => act(record.id, () => download(record.id, input))}
+                      >
+                        {_(input ? ".download_input" : ".download_output")}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                {own && record.hasInput !== false && (
                   <Button
                     size="mini"
                     disabled={busy === record.id}
                     onClick={() =>
                       act(record.id, async () => {
+                        if (record.inputFile) return await download(record.id, true, true);
                         const { response } = await hackApi.mine({ id: record.id });
                         if (response?.[0]?.input == null) throw new Error();
                         setSelectedInput(response[0].input);
@@ -114,11 +109,27 @@ function HackRows({ records, onChange, own }: { records: HackRecord[]; onChange:
                     {_(".input")}
                   </Button>
                 )}
+                {record.canRevoke && (
+                  <Button
+                    size="mini"
+                    disabled={busy === record.id}
+                    onClick={() => {
+                      const reason = window.prompt(_(".revoke_reason"))?.trim();
+                      if (reason)
+                        void act(record.id, async () => {
+                          if (!(await hackApi.revoke({ id: record.id, reason })).response?.success) throw new Error();
+                          onChange();
+                        });
+                    }}
+                  >
+                    {_(".revoke")}
+                  </Button>
+                )}
               </div>
             )}
           </div>
-          <div>
-            {record.canCancel && (
+          {record.canCancel && (
+            <div>
               <Button
                 size="mini"
                 disabled={busy === record.id}
@@ -131,24 +142,8 @@ function HackRows({ records, onChange, own }: { records: HackRecord[]; onChange:
               >
                 {_(".cancel")}
               </Button>
-            )}
-            {record.canRevoke && (
-              <Button
-                size="mini"
-                disabled={busy === record.id}
-                onClick={() => {
-                  const reason = window.prompt(_(".revoke_reason"))?.trim();
-                  if (reason)
-                    void act(record.id, async () => {
-                      if (!(await hackApi.revoke({ id: record.id, reason })).response?.success) throw new Error();
-                      onChange();
-                    });
-                }}
-              >
-                {_(".revoke")}
-              </Button>
-            )}
-          </div>
+            </div>
+          )}
         </Segment>
       ))}
     </>
@@ -263,6 +258,8 @@ export function HackSubmissionPanel({
   const _ = useLocalizer("hack");
   const [limit, setLimit] = useState<number>();
   const [input, setInput] = useState("");
+  const [file, setFile] = useState<File>();
+  const fileInput = useRef<HTMLInputElement>(null);
   const [cleanWhitespace, setCleanWhitespace] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -270,7 +267,8 @@ export function HackSubmissionPanel({
   const [refresh, setRefresh] = useState(0);
   const { latest, waiting } = useMyHacks((eligible && limit != null) || !!created, refresh, created);
   const submittedInput = useMemo(() => (cleanWhitespace ? cleanInput(input) : input), [cleanWhitespace, input]);
-  const bytes = useMemo(() => new TextEncoder().encode(submittedInput).length, [submittedInput]);
+  const bytes = useMemo(() => file?.size ?? new TextEncoder().encode(submittedInput).length, [file, submittedInput]);
+  const currentLimit = file ? limit : Math.min(limit ?? 0, 4 * BYTES_PER_HACK_MB);
   const targetWasHacked = latest?.state === "Succeeded" && !latest.revokedAt;
   const showForm = eligible && limit != null && !targetWasHacked;
 
@@ -293,11 +291,13 @@ export function HackSubmissionPanel({
   if (!showForm && !latest) return null;
 
   const submit = async () => {
-    if (!showForm || busy || waiting || bytes > limit) return;
+    if (!showForm || busy || waiting || bytes > currentLimit) return;
     setBusy(true);
     setError("");
     try {
-      const { response, errorCode } = await hackApi.create({ id, input: submittedInput });
+      const { response, errorCode } = file
+        ? await hackApi.upload(id, file)
+        : await hackApi.create({ id, input: submittedInput });
       if (response) {
         setCreated(response);
         setRefresh(value => value + 1);
@@ -318,16 +318,41 @@ export function HackSubmissionPanel({
             id="hack-input"
             label={_(".input")}
             value={input}
+            disabled={!!file}
             onChange={(_, { value }) => setInput(String(value))}
           />
           <Form.Checkbox
             id="hack-clean-whitespace"
             label={_(".clean_whitespace")}
             checked={cleanWhitespace}
+            disabled={!!file}
             onChange={(_, { checked }) => setCleanWhitespace(!!checked)}
           />
-          <p>{_(".size", { bytes, limit })}</p>
-          <Button type="submit" primary loading={busy} disabled={busy || waiting || bytes > limit}>
+          <Form.Field>
+            <label htmlFor="hack-file">{_(".upload_input", { limit: formatSize(limit) })}</label>
+            <input
+              id="hack-file"
+              ref={fileInput}
+              type="file"
+              disabled={busy}
+              onChange={event => setFile(event.target.files?.[0])}
+            />
+          </Form.Field>
+          {file && (
+            <Button
+              type="button"
+              size="mini"
+              disabled={busy}
+              onClick={() => {
+                fileInput.current.value = "";
+                setFile(undefined);
+              }}
+            >
+              {_(".clear_file")}
+            </Button>
+          )}
+          <p>{_(".size", { bytes: formatSize(bytes), limit: formatSize(currentLimit) })}</p>
+          <Button type="submit" primary loading={busy} disabled={busy || waiting || bytes > currentLimit}>
             {_(".send")}
           </Button>
         </Form>

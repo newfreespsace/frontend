@@ -1066,7 +1066,7 @@ let SubmissionPage: React.FC<SubmissionPageProps> = props => {
         />
       )}
       {progress?.extraTests?.verdict && (
-        <p>
+        <p className={style.extraTestsResult}>
           {hack(".extra_tests_result", { ordinary: progress.extraTests.ordinaryScore, final: progress.score })}{" "}
           <StatusText status={progress.extraTests.verdict} />
         </p>
