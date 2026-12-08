@@ -13,6 +13,8 @@ return {
   is_public: "公開する",
   hide_statistics: "終了まで統計を隠す",
   group: "グループ",
+  participating_groups: "対象グループ",
+  remove_group: "{name} を削除",
   select_group: "グループを検索して選択",
   problems: "問題",
   admins: "管理者",
@@ -21,6 +23,7 @@ return {
   save: "保存",
   cancel: "キャンセル",
   error: {
+    SCHEDULE_CONFLICT: "変更後の日程が参加者の登録済みコンテストと重なっています。",
     PERMISSION_DENIED: "権限がありません。",
     NO_SUCH_CONTEST: "コンテストが存在しません。",
     EMPTY_TITLE: "タイトルは必須です。",

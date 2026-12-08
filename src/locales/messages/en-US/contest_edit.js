@@ -13,6 +13,8 @@ return {
   is_public: "Public contest",
   hide_statistics: "Hide statistics before the contest ends",
   group: "Group",
+  participating_groups: "Participating groups",
+  remove_group: "Remove {name}",
   select_group: "Search and select group",
   problems: "Problems",
   admins: "Admins",
@@ -21,6 +23,7 @@ return {
   save: "Save",
   cancel: "Cancel",
   error: {
+    SCHEDULE_CONFLICT: "The new schedule overlaps another contest that a participant has joined.",
     PERMISSION_DENIED: "Permission denied.",
     NO_SUCH_CONTEST: "No such contest.",
     EMPTY_TITLE: "Contest title is required.",

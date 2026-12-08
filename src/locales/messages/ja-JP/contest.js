@@ -16,6 +16,13 @@ return {
   edit: "コンテストを編集",
   information: "お知らせ",
   not_started: "コンテストはまだ開始していません。",
+  join: "コンテストに参加",
+  cancel_registration: "参加登録を取り消す",
+  join_to_view: "参加登録後、開催中に問題の閲覧と提出ができます。",
+  withdrawn: "参加を辞退しました。",
+  participants: "参加者",
+  withdraw: "辞退処理",
+  withdraw_confirm: "{name} の参加を取り消しますか？",
   back_to_contest: "コンテストへ戻る",
   rank: "順位",
   user: "ユーザー",
@@ -35,6 +42,9 @@ return {
     statistics: "統計"
   },
   error: {
+    REGISTRATION_CLOSED: "現在の段階ではこの操作を実行できません。",
+    SCHEDULE_CONFLICT: "登録済みのコンテストと時間が重なっています。どちらかの登録を取り消してください。",
+    NOT_REGISTERED: "このユーザーの参加登録がありません。",
     NO_SUCH_CONTEST: "コンテストが存在しません。",
     PERMISSION_DENIED: "権限がありません。"
   }

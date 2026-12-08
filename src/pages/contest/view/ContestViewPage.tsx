@@ -8,6 +8,7 @@ import {
   Header,
   Icon,
   Label,
+  List,
   Message,
   Progress,
   Segment,
@@ -23,8 +24,9 @@ import { defineRoute, RouteError } from "@/AppRouter";
 import ScoreText from "@/components/ScoreText";
 import StatusText from "@/components/StatusText";
 import { makeToBeLocalizedText } from "@/locales";
-import { Link, useLocalizer } from "@/utils/hooks";
+import { Link, useAsyncCallbackPending, useLocalizer } from "@/utils/hooks";
 import formatDateTime from "@/utils/formatDateTime";
+import toast from "@/utils/toast";
 import { getContestProblemLabel } from "@/utils/contestProblemLabel";
 
 async function fetchData(contestId: number): Promise<ApiTypes.GetContestResponseDto> {
@@ -44,6 +46,19 @@ interface ContestViewPageProps {
 let ContestViewPage: React.FC<ContestViewPageProps> = props => {
   const _ = useLocalizer("contest");
   const contest = props.contest.meta;
+  const permissions = props.contest.permissions;
+  const [participationPending, changeParticipation] = useAsyncCallbackPending(
+    async (action: ApiTypes.SaveContestParticipationRequestDto["action"], userId?: number) => {
+      const { requestError, response } = await api.contest.saveContestParticipation({
+        contestId: contest.id,
+        action,
+        userId
+      });
+      if (requestError) toast.error(requestError(_));
+      else if (response.error) toast.error(_(`.error.${response.error}`));
+      else window.location.reload();
+    }
+  );
 
   useEffect(() => {
     appState.enterNewPage(`${contest.title} - ${_(".title")}`, "contests" as any);
@@ -65,9 +80,26 @@ let ContestViewPage: React.FC<ContestViewPageProps> = props => {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (permissions.submissionState !== "cooldown" || !permissions.postContestOpensAt) return;
+    const wait = Math.max(0, +new Date(permissions.postContestOpensAt) - Date.now()) + 200;
+    const timer = window.setTimeout(() => window.location.reload(), wait);
+    return () => window.clearTimeout(timer);
+  }, [permissions.submissionState, permissions.postContestOpensAt]);
+
   const ContestActions = () => (
     <div className={style.actions}>
       <ButtonGroup>
+        {permissions.canJoin && (
+          <Button primary disabled={participationPending} onClick={() => changeParticipation("join")}>
+            {_(".join")}
+          </Button>
+        )}
+        {permissions.canCancelRegistration && (
+          <Button disabled={participationPending} onClick={() => changeParticipation("cancel")}>
+            {_(".cancel_registration")}
+          </Button>
+        )}
         {props.contest.permissions.viewRanklist && (
           <Button primary as={Link} href={`/c/${contest.id}/ranklist`}>
             <Icon name="trophy" />
@@ -81,22 +113,24 @@ let ContestViewPage: React.FC<ContestViewPageProps> = props => {
               {_(".learning_ranklist")}
             </Button>
           )}
-        <Button
-          as={Link}
-          href={{
-            pathname: "/s",
-            query: {
-              contestId: contest.id.toString(),
-              ...(appState.activeGroupContests.some(activeContest => activeContest.id === contest.id) &&
-              appState.currentUser
-                ? { submitter: appState.currentUser.username }
-                : {})
-            }
-          }}
-        >
-          <Icon name="hourglass half" />
-          {_(".submissions")}
-        </Button>
+        {permissions.canViewSubmissions !== false && (
+          <Button
+            as={Link}
+            href={{
+              pathname: "/s",
+              query: {
+                contestId: contest.id.toString(),
+                ...(appState.activeGroupContests.some(activeContest => activeContest.id === contest.id) &&
+                appState.currentUser
+                  ? { submitter: appState.currentUser.username }
+                  : {})
+              }
+            }}
+          >
+            <Icon name="hourglass half" />
+            {_(".submissions")}
+          </Button>
+        )}
         {props.contest.permissions.manage && (
           <Button as={Link} href={`/c/${contest.id}/edit`}>
             <Icon name="edit" />
@@ -115,6 +149,13 @@ let ContestViewPage: React.FC<ContestViewPageProps> = props => {
             {contest.title} <Label>{_(`.type.${contest.type}`)}</Label>
           </Header>
           <div className={style.subtitle}>{contest.subtitle}</div>
+          {!!props.contest.groups?.length && (
+            <div>
+              {props.contest.groups.map(group => (
+                <Label key={group.id}>{group.name}</Label>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -132,6 +173,34 @@ let ContestViewPage: React.FC<ContestViewPageProps> = props => {
             <ContestActions />
           </GridColumn>
         </GridRow>
+        {!!props.contest.activeParticipants?.length && (
+          <GridRow>
+            <GridColumn>
+              <details>
+                <summary>{_(".participants")}</summary>
+                <List divided relaxed>
+                  {props.contest.activeParticipants.map(user => (
+                    <List.Item key={user.id}>
+                      <List.Content floated="right">
+                        <Button
+                          size="mini"
+                          disabled={participationPending}
+                          onClick={() => {
+                            if (window.confirm(_(".withdraw_confirm", { name: user.username })))
+                              void changeParticipation("withdraw", user.id);
+                          }}
+                        >
+                          {_(".withdraw")}
+                        </Button>
+                      </List.Content>
+                      <List.Content>{user.username}</List.Content>
+                    </List.Item>
+                  ))}
+                </List>
+              </details>
+            </GridColumn>
+          </GridRow>
+        )}
         {props.contest.permissions.submissionState === "cooldown" && (
           <GridRow>
             <GridColumn>
@@ -164,7 +233,9 @@ let ContestViewPage: React.FC<ContestViewPageProps> = props => {
         <GridRow>
           <GridColumn>
             {!props.contest.permissions.unveiled ? (
-              <Message info>{_(".not_started")}</Message>
+              <Message info>
+                {_(permissions.withdrawn ? ".withdrawn" : permissions.canJoin ? ".join_to_view" : ".not_started")}
+              </Message>
             ) : (
               <Table selectable celled>
                 <Table.Header>

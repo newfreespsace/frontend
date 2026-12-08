@@ -93,6 +93,7 @@ declare namespace ApiTypes {
     isPublic: boolean;
     hideStatistics: boolean;
     groupId?: number;
+    groupIds?: number[];
     holderId: number;
     problemIds: number[];
     adminIds: number[];
@@ -363,6 +364,8 @@ declare namespace ApiTypes {
     meta?: ApiTypes.ContestMetaDto;
     holder?: ApiTypes.UserMetaDto;
     group?: ApiTypes.GroupMetaDto;
+    groups?: ApiTypes.GroupMetaDto[];
+    activeParticipants?: ApiTypes.UserMetaDto[];
     admins?: ApiTypes.UserMetaDto[];
     problems?: ApiTypes.ContestProblemDto[];
     permissions: {
@@ -371,6 +374,10 @@ declare namespace ApiTypes {
       viewStatistics?: boolean;
       unveiled?: boolean;
       canSubmit?: boolean;
+      canViewSubmissions?: boolean;
+      canJoin?: boolean;
+      canCancelRegistration?: boolean;
+      withdrawn?: boolean;
       submissionState?: "not_started" | "official" | "cooldown" | "post_contest";
       postContestOpensAt?: string; // date-time
     };
@@ -569,6 +576,7 @@ declare namespace ApiTypes {
     )[];
     userPreference?: ApiTypes.UserPreferenceDto;
     activeGroupContests?: ApiTypes.ContestMetaDto[];
+    contestRestrictionRefreshAfterMs?: number;
     serverPreference: ApiTypes.PreferenceConfig;
     serverVersion: ApiTypes.ServerVersionDto;
   }
@@ -1337,6 +1345,14 @@ declare namespace ApiTypes {
   export interface RevokeUserSessionResponseDto {
     error?: "PERMISSION_DENIED" | "NO_SUCH_USER";
   }
+  export interface SaveContestParticipationRequestDto {
+    contestId: number;
+    action: "join" | "cancel" | "withdraw";
+    userId?: number;
+  }
+  export interface SaveContestParticipationResponseDto {
+    error?: "NO_SUCH_CONTEST" | "PERMISSION_DENIED" | "REGISTRATION_CLOSED" | "SCHEDULE_CONFLICT" | "NOT_REGISTERED";
+  }
   export interface SaveContestRequestDto {
     contestId?: number;
     title: string;
@@ -1348,6 +1364,7 @@ declare namespace ApiTypes {
     isPublic: boolean;
     hideStatistics: boolean;
     groupId?: number;
+    groupIds?: number[];
     problemIds: number[];
     adminIds: number[];
     rankingParams: {};
@@ -1361,7 +1378,8 @@ declare namespace ApiTypes {
       | "NO_SUCH_PROBLEM"
       | "GROUP_REQUIRED"
       | "NO_SUCH_GROUP"
-      | "NO_SUCH_USER";
+      | "NO_SUCH_USER"
+      | "SCHEDULE_CONFLICT";
     contestId?: number;
   }
   export interface SearchGroupResponseDto {

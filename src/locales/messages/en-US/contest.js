@@ -18,6 +18,13 @@ return {
   edit: "Edit contest",
   information: "Information",
   not_started: "The contest has not started.",
+  join: "Join contest",
+  cancel_registration: "Cancel registration",
+  join_to_view: "Join to see the problems and submit during the contest.",
+  withdrawn: "Withdrawn from the contest.",
+  participants: "Participants",
+  withdraw: "Withdraw",
+  withdraw_confirm: "Withdraw {name} from this contest?",
   back_to_contest: "Back to contest",
   rank: "Rank",
   user: "User",
@@ -37,6 +44,9 @@ return {
     statistics: "Statistics"
   },
   error: {
+    REGISTRATION_CLOSED: "This action is unavailable at the current stage.",
+    SCHEDULE_CONFLICT: "This contest overlaps another contest you joined. Cancel one registration first.",
+    NOT_REGISTERED: "This user is not registered.",
     NO_SUCH_CONTEST: "No such contest.",
     PERMISSION_DENIED: "Permission denied."
   }

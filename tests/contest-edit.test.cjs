@@ -60,7 +60,11 @@ function fixture() {
     "@/locales": { makeToBeLocalizedText: key => key },
     "@/utils/hooks": {
       Link: React.forwardRef(({ children }, ref) => React.createElement("a", { ref }, children)),
-      useLocalizer: scope => key => messages[scope]?.[key.replace(/^\./, "")] || key,
+      useLocalizer: scope => (key, values) =>
+        (messages[scope]?.[key.replace(/^\./, "")] || key).replace(
+          /\{(\w+)\}/g,
+          (match, name) => values?.[name] ?? match
+        ),
       useNavigationChecked: () => navigation,
       useScreenWidthWithin: () => false,
       useAsyncCallbackPending: callback => [false, callback]
@@ -68,7 +72,22 @@ function fixture() {
     "@/utils/toast": { error: assert.fail },
     "@/components/UserSearch": () => null,
     "@/components/UserLink": () => null,
-    "@/components/GroupSearch": () => null,
+    "@/components/GroupSearch": ({ onResultSelect }) =>
+      React.createElement(
+        "div",
+        null,
+        ...[20, 30, 40].map(id =>
+          React.createElement(
+            "button",
+            {
+              key: id,
+              type: "button",
+              onClick: () => onResultSelect({ id, name: `Group ${id}` })
+            },
+            `Choose ${id}`
+          )
+        )
+      ),
     "@/pages/problem/utils": { getProblemDisplayName: (meta, title) => title },
     "./EmojiRenderer": { EmojiRenderer: ({ children }) => children }
   };
@@ -102,10 +121,10 @@ afterEach(async () => {
   await act(async () => root?.unmount());
 });
 
-async function renderPage() {
+async function renderPage(id = "1") {
   const f = fixture();
   root = createRoot(container);
-  await act(async () => root.render(await f.route({ params: { id: "1" } })));
+  await act(async () => root.render(await f.route({ params: { id } })));
   return f;
 }
 
@@ -192,6 +211,18 @@ test("contest problems move one position and save in the displayed order", async
   assert.equal(f.saved.length, 0);
   await click(container.querySelector(".formActions .primary.button"));
   assert.deepEqual([...f.saved[0].problemIds], [2, 1]);
+});
+
+test("new contests send all selected groups once and allow each group to be removed", async () => {
+  const f = await renderPage("0");
+  const choose = id => [...container.querySelectorAll("button")].find(button => button.textContent === `Choose ${id}`);
+  await click(choose(20));
+  await click(choose(30));
+  await click(choose(30));
+  await click(choose(40));
+  await click(container.querySelector("[aria-label='移除 Group 20']"));
+  await click(container.querySelector(".formActions .primary.button"));
+  assert.deepEqual([...f.saved[0].groupIds], [30, 40]);
 });
 
 test("ordinary preview searches still close after selection", async () => {

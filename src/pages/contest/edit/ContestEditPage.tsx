@@ -60,7 +60,10 @@ let ContestEditPage: React.FC<ContestEditPageProps> = props => {
   const [type, setType] = useState<ApiTypes.SaveContestRequestDto["type"]>(props.response?.meta.type || "acm");
   const [isPublic, setIsPublic] = useState(props.response?.meta.isPublic ?? true);
   const [hideStatistics, setHideStatistics] = useState(props.response?.meta.hideStatistics ?? false);
-  const [group, setGroup] = useState<ApiTypes.GroupMetaDto>(props.response?.group || null);
+  const multipleGroups = !editing || !!props.response.meta.groupIds;
+  const [groups, setGroups] = useState<ApiTypes.GroupMetaDto[]>(
+    props.response?.groups || (props.response?.group ? [props.response.group] : [])
+  );
   const [problems, setProblems] = useState<Pick<ApiTypes.ContestProblemDto, "meta" | "title">[]>(
     props.response?.problems || []
   );
@@ -81,7 +84,7 @@ let ContestEditPage: React.FC<ContestEditPageProps> = props => {
       type,
       isPublic,
       hideStatistics,
-      groupId: group?.id,
+      ...(multipleGroups ? { groupIds: groups.map(group => group.id) } : { groupId: groups[0]?.id }),
       problemIds: problems.map(problem => problem.meta.id),
       adminIds: admins.map(admin => admin.id),
       rankingParams: {}
@@ -170,14 +173,30 @@ let ContestEditPage: React.FC<ContestEditPageProps> = props => {
           </Form.Field>
 
           <Form.Field>
-            <label>{_(".group")}</label>
-            <GroupSearch placeholder={_(".select_group")} onResultSelect={setGroup} />
-            {group && (
+            <label>{_(multipleGroups ? ".participating_groups" : ".group")}</label>
+            <GroupSearch
+              placeholder={_(".select_group")}
+              onResultSelect={group =>
+                setGroups(current =>
+                  !multipleGroups ? [group] : current.some(item => item.id === group.id) ? current : [...current, group]
+                )
+              }
+            />
+            {groups.length > 0 && (
               <List divided relaxed className={style.list}>
-                <List.Item className={style.listItem}>
-                  {group.name}
-                  <Button icon="trash" size="mini" className={style.remove} onClick={() => setGroup(null)} />
-                </List.Item>
+                {groups.map(group => (
+                  <List.Item key={group.id} className={style.listItem}>
+                    {group.name}
+                    <Button
+                      type="button"
+                      icon="trash"
+                      size="mini"
+                      className={style.remove}
+                      aria-label={_(".remove_group", { name: group.name })}
+                      onClick={() => setGroups(current => current.filter(item => item.id !== group.id))}
+                    />
+                  </List.Item>
+                ))}
               </List>
             )}
           </Form.Field>

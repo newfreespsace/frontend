@@ -16,6 +16,10 @@ export const getContest = createPostApi<ApiTypes.GetContestRequestDto, ApiTypes.
   "contest/getContest",
   false
 );
+export const saveContestParticipation = createPostApi<
+  ApiTypes.SaveContestParticipationRequestDto,
+  ApiTypes.SaveContestParticipationResponseDto
+>("contest/saveContestParticipation", false);
 export const saveContest = createPostApi<ApiTypes.SaveContestRequestDto, ApiTypes.SaveContestResponseDto>(
   "contest/saveContest",
   false

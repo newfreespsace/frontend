@@ -15,6 +15,13 @@ return {
   edit: "编辑比赛",
   information: "信息与公告",
   not_started: "比赛尚未开始。",
+  join: "参加比赛",
+  cancel_registration: "取消报名",
+  join_to_view: "报名后可在比赛期间查看赛题和提交。",
+  withdrawn: "已退赛。",
+  participants: "参赛名单",
+  withdraw: "办理退赛",
+  withdraw_confirm: "确认让 {name} 退出比赛？",
   back_to_contest: "返回比赛",
   rank: "排名",
   user: "用户",
@@ -34,6 +41,9 @@ return {
     statistics: "统计"
   },
   error: {
+    REGISTRATION_CLOSED: "当前时间无法进行此操作。",
+    SCHEDULE_CONFLICT: "与已报名比赛的时间重叠。请先取消其中一场。",
+    NOT_REGISTERED: "该用户没有参赛记录。",
     NO_SUCH_CONTEST: "无此比赛。",
     PERMISSION_DENIED: "您没有权限进行此操作。"
   }

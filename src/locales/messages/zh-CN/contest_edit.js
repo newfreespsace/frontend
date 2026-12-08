@@ -13,6 +13,8 @@ return {
   is_public: "公开比赛",
   hide_statistics: "比赛结束前隐藏统计",
   group: "用户组",
+  participating_groups: "参赛组",
+  remove_group: "移除 {name}",
   select_group: "搜索并选择用户组",
   problems: "题目",
   admins: "管理员",
@@ -21,6 +23,7 @@ return {
   save: "保存",
   cancel: "取消",
   error: {
+    SCHEDULE_CONFLICT: "新赛程与部分选手已报名的比赛重叠。",
     PERMISSION_DENIED: "您没有权限进行此操作。",
     NO_SUCH_CONTEST: "无此比赛。",
     EMPTY_TITLE: "比赛名不能为空。",

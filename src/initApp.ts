@@ -14,6 +14,18 @@ interface SessionSwrInfo {
 const SESSION_SWR_INFO_KEY = "session-swr";
 const SESSION_SWR_INFO_VERSION = 1;
 const SESSION_SWR_INFO_VALID_FOR = 7 * 24 * 60 * 60 * 1000;
+let contestRestrictionTimer: number;
+
+function scheduleContestRestrictionRefresh(sessionInfo: ApiTypes.GetSessionInfoResponseDto) {
+  window.clearTimeout(contestRestrictionTimer);
+  const delay = sessionInfo.contestRestrictionRefreshAfterMs;
+  if (sessionInfo.userMeta && Number.isFinite(delay)) {
+    contestRestrictionTimer = window.setTimeout(() => {
+      const reload = () => window.location.reload();
+      void refreshSession().then(reload, reload);
+    }, Math.min(delay + 200, 0x7fffffff));
+  }
+}
 
 function applySessionInfo(sessionInfo: ApiTypes.GetSessionInfoResponseDto) {
   runInAction(() => {
@@ -60,6 +72,7 @@ async function waitForSessionInitialization() {
 
   if (!sessionInfo.userMeta && requestedToken) setAuthToken("");
   applySessionInfo(sessionInfo);
+  scheduleContestRestrictionRefresh(sessionInfo);
   saveSessionSwrInfo(sessionInfo);
   console.log("session refreshed");
 }
@@ -102,6 +115,7 @@ export const refreshSession = async () => {
 
   if (!response.userMeta && token) setAuthToken("");
   applySessionInfo(response);
+  scheduleContestRestrictionRefresh(response);
   saveSessionSwrInfo(response);
 };
 
