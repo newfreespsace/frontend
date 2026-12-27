@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Button, Checkbox, Form, Header, Icon, List, Segment } from "semantic-ui-react";
+import { Button, Checkbox, Form, Header, Icon, List, Message, Segment } from "semantic-ui-react";
 import { observer } from "mobx-react";
 
 import style from "./ContestEditPage.module.less";
@@ -57,6 +57,9 @@ let ContestEditPage: React.FC<ContestEditPageProps> = props => {
   const [endTime, setEndTime] = useState(
     toDatetimeLocal(props.response?.meta.endTime || new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString())
   );
+  const now = Date.now();
+  const reopening =
+    editing && new Date(props.response.meta.endTime).getTime() <= now && new Date(endTime).getTime() > now;
   const [type, setType] = useState<ApiTypes.SaveContestRequestDto["type"]>(props.response?.meta.type || "acm");
   const [isPublic, setIsPublic] = useState(props.response?.meta.isPublic ?? true);
   const [hideStatistics, setHideStatistics] = useState(props.response?.meta.hideStatistics ?? false);
@@ -87,7 +90,7 @@ let ContestEditPage: React.FC<ContestEditPageProps> = props => {
       ...(multipleGroups ? { groupIds: groups.map(group => group.id) } : { groupId: groups[0]?.id }),
       problemIds: problems.map(problem => problem.meta.id),
       adminIds: admins.map(admin => admin.id),
-      rankingParams: {}
+      rankingParams: props.response?.meta.rankingParams || {}
     });
 
     if (requestError) toast.error(requestError(_));
@@ -121,6 +124,7 @@ let ContestEditPage: React.FC<ContestEditPageProps> = props => {
   return (
     <>
       <Header as="h1">{editing ? _(".edit_title") : _(".new_title")}</Header>
+      {reopening && <Message info content={_(".reopening_notice")} />}
       <Segment>
         <Form>
           <Form.Input label={_(".title")} value={title} onChange={e => setTitle(e.currentTarget.value)} />

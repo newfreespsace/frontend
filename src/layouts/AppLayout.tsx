@@ -177,6 +177,12 @@ let AppLayout: React.FC<React.PropsWithChildren> = props => {
           <Icon name="images" />
           {_(".header.user.gallery")}
         </Dropdown.Item>
+        {appState.activeGroupContests.length === 0 && appState.currentUserHasPrivilege("ManageProblem") && (
+          <Dropdown.Item as={Link} href="/courseware">
+            <Icon name="graduation cap" />
+            {_(".classroom.name")}
+          </Dropdown.Item>
+        )}
         {appState.activeGroupContests.length === 0 && (
           <Dropdown.Item as={Link} href="/notifications">
             <Icon name="bell outline" />

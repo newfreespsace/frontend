@@ -107,6 +107,12 @@ function withLoginRequired(routes: Matcher<any, any>): Matcher<any, any> {
 
     if (!loggedIn) {
       if (isAnonymousAllowedPath(request.path)) return routes;
+      const lesson = /^\/courseware\/(?:[1-9]\d*|demo)\/?$/.test(request.path)
+        ? request.path
+        : request.path === "/classroom" && /^(?:[1-9]\d*|demo)$/.test(request.query.id)
+        ? "/courseware/" + request.query.id
+        : "";
+      if (lesson) return redirect("/login?loginRedirectUrl=" + encodeURIComponent(lesson), { exact: false });
       return redirect("/login", { exact: false });
     }
 
@@ -127,11 +133,16 @@ function withContestAccessRestriction(routes: Matcher<any, any>): Matcher<any, a
 
     if (isContestLockedPath(request)) return routes;
 
-    return route({
+    const restricted = route({
       view: (
         <ErrorPage message={makeToBeLocalizedText("common.contest_access_restricted")} options={{ showBack: true }} />
       )
     });
+    // A bare Navi route only matches an empty remaining path.
+    if (/^\/(courseware|classroom)(\/|$)/.test(request.path)) {
+      return mount({ "/courseware/:id": restricted, "/courseware": restricted, "/classroom": restricted });
+    }
+    return restricted;
   });
 }
 
@@ -175,6 +186,13 @@ const AppRouter: React.FC = () => {
             mount({
               "/": getRoute(() => import("./pages/home"), "home"),
               "/homepage-settings": getRoute(() => import("./pages/home"), "homeSettings"),
+              "/classroom": redirect(request =>
+                /^(?:[1-9]\d*|demo)$/.test(request.query.id) ? "/courseware/" + request.query.id : "/courseware"
+              ),
+              "/courseware": mount({
+                "/:id": lazy(() => import("./pages/classroom")),
+                "/": lazy(() => import("./pages/classroom"))
+              }),
               "/draw": lazy(() => import("./pages/draw")),
               "/reviews": lazy(() => import("./pages/problem-review/ProblemReviewPage")),
               "/login": lazy(() => import("./pages/auth/login")),

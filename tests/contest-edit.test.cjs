@@ -43,7 +43,12 @@ function fixture() {
         getContest: async () => ({
           response: {
             permissions: { manage: true },
-            meta: { title: "Contest", startTime: "2026-11-13T01:00:00Z", endTime: "2026-11-13T03:00:00Z" },
+            meta: {
+              title: "Contest",
+              startTime: "2020-11-13T01:00:00Z",
+              endTime: "2020-11-13T03:00:00Z",
+              rankingParams: { 1: 1.5 }
+            },
             problems: problems.slice(0, 2)
           }
         }),
@@ -211,6 +216,25 @@ test("contest problems move one position and save in the displayed order", async
   assert.equal(f.saved.length, 0);
   await click(container.querySelector(".formActions .primary.button"));
   assert.deepEqual([...f.saved[0].problemIds], [2, 1]);
+});
+
+test("moving an ended contest into the future explains reopening and preserves score weights", async () => {
+  const f = await renderPage();
+  const end = container.querySelectorAll('input[type="datetime-local"]')[1];
+  const changeEnd = async value => {
+    await act(async () => {
+      end.value = value;
+      Simulate.change(end);
+    });
+  };
+  assert.doesNotMatch(container.textContent, /重新开放比赛/);
+  await changeEnd("2099-01-01T15:00");
+  assert.match(container.textContent, /重新开放比赛.*重算正式榜.*Hack/);
+  await changeEnd("2021-01-01T15:00");
+  assert.doesNotMatch(container.textContent, /重新开放比赛/);
+  await changeEnd("2099-01-01T15:00");
+  await click(container.querySelector(".formActions .primary.button"));
+  assert.equal(f.saved[0].rankingParams[1], 1.5);
 });
 
 test("new contests send all selected groups once and allow each group to be removed", async () => {

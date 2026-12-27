@@ -5,6 +5,8 @@ return {
   subtitle: "简介",
   information: "信息与公告",
   start_time: "开始时间",
+  reopening_notice:
+    "保存后将重新开放比赛，解除封榜并按当前评测结果重算正式榜。已有订正仍只计入综合榜，Hack 将暂停至新的结束时间。",
   end_time: "结束时间",
   type: "赛制",
   type_acm: "ACM",

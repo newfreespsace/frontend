@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>二分查找 · NSOJ</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f6fb;
+      color: #182d47;
+      font: clamp(16px, min(1.6vw, 2.85vh), 28px) / 1.6 system-ui, sans-serif;
+    }
+    main {
+      max-width: 58em;
+      margin: auto;
+      padding: 1em 2em;
+    }
+    header,
+    nav,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 0.65em;
+      flex-wrap: wrap;
+    }
+    header,
+    footer {
+      justify-content: space-between;
+    }
+    small {
+      font-weight: 700;
+      color: #426599;
+      letter-spacing: 0.11em;
+    }
+    h1 {
+      margin: 0.18em 0;
+      font-size: 1.75em;
+    }
+    button,
+    input {
+      font: inherit;
+      border: 1px solid #d0dbeb;
+      background: white;
+      color: inherit;
+      border-radius: 0.55em;
+      padding: 0.38em 0.85em;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button:enabled:hover {
+      border-color: #2066d5;
+    }
+    input {
+      width: 5em;
+      font-weight: bold;
+      color: #175fc3;
+    }
+    article {
+      background: white;
+      border: 1px solid #dee6f0;
+      border-radius: 1em;
+      padding: 1.05em 1.35em;
+      margin: 1em 0;
+    }
+    #range {
+      font-size: 0.93em;
+    }
+    #cells {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 0.45em;
+      text-align: center;
+      margin: 0.5em 0 1.2em;
+    }
+    b {
+      display: block;
+      font-size: 1.4em;
+      background: #e2eeff;
+      color: #1854ae;
+      border-radius: 0.35em;
+      padding: 0.55em 0;
+      margin: 0.18em 0;
+    }
+    i {
+      font: 600 0.8em monospace;
+      color: #6580a3;
+    }
+    strong {
+      display: block;
+      font: 700 0.85em monospace;
+      color: #135ac7;
+      min-height: 1.2em;
+    }
+    .out b {
+      background: #f0f2f6;
+      color: #a1adbd;
+    }
+    .mid b,
+    #next {
+      background: #185ed4;
+      color: white;
+    }
+    .hit b {
+      background: #008672;
+      color: white;
+    }
+    #note {
+      border-left: 4px solid #298679;
+      padding-left: 0.75em;
+      color: #156e65;
+      min-height: 1.65em;
+      margin-top: 0.8em;
+    }
+    #note:empty {
+      border-color: transparent;
+    }
+    #bar {
+      height: 5px;
+      background: #dae4f3;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    #fill {
+      background: #2369dc;
+      height: 100%;
+      transition: width 0.25s;
+    }
+    @media (max-width: 700px) {
+      main,
+      article {
+        padding: 0.75em;
+      }
+      #cells {
+        gap: 3px;
+      }
+      b {
+        font-size: 1em;
+      }
+      strong {
+        font-size: 0.65em;
+      }
+      button {
+        padding: 0.4em 0.6em;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <small>NSOJ　/　算法基础　·　01</small>
+        <h1>二分查找</h1>
+      </div>
+      <div class="row">
+        <label>目标值 <input type="number" value="23" min="-99" max="99" id="target" /></label
+        ><button id="random">换一个</button>
+      </div>
+    </header>
+    <div id="bar"><div id="fill"></div></div>
+    <article>
+      <header><small id="step"></small><span id="range"></span></header>
+      <div id="cells"></div>
+      <div id="ask"></div>
+      <nav id="choices" style="margin-top: 0.75em">
+        <button><span id="leftRule">L = mid + 1</span></button><button><span id="rightRule">R = mid − 1</span></button
+        ><button>找到答案</button>
+      </nav>
+      <div id="note" role="status"></div>
+    </article>
+    <footer>
+      <button id="reset">↺ 重置</button>
+      <div class="row"><button id="prev">← 上一步</button><button id="next">下一步 →</button></div>
+    </footer>
+    <details style="margin-top: 1em">
+      <summary>为什么可以排除一半？</summary>
+      数组按升序排列。中间值小于目标时，它和左侧所有数都太小。中间值大于目标时，它和右侧所有数都太大。每轮保留所有可能的下标，最多剩下一半元素，时间复杂度为
+      <span id="complexity">O(log n)</span>。试试查找 18，观察区间什么时候变空。
+    </details>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id),
+      a = [2, 5, 8, 12, 17, 21, 23, 29, 36];
+    let frames = [],
+      k = 0,
+      t;
+    const math = typeof NSOJ !== "undefined" && NSOJ.renderMath;
+    if (math) {
+      math($("leftRule"), String.raw`L = \mathrm{mid} + 1`);
+      math($("rightRule"), String.raw`R = \mathrm{mid} - 1`);
+      math($("complexity"), String.raw`O(\log n)`);
+    }
+    function reset() {
+      t = $("target").valueAsNumber;
+      k = 0;
+      frames = [];
+      if (!$("target").value || !$("target").checkValidity()) {
+        t = NaN;
+        frames.push([0, 8, 4]);
+        return show();
+      }
+      let l = 0,
+        r = a.length - 1;
+      while (l <= r) {
+        let m = Math.floor((l + r) / 2);
+        frames.push([l, r, m]);
+        if (a[m] === t) break;
+        if (a[m] < t) l = m + 1;
+        else r = m - 1;
+      }
+      if (l > r) frames.push([l, r, -1]);
+      show();
+    }
+    function show() {
+      const [l, r, m] = frames[k],
+        empty = m < 0,
+        valid = Number.isFinite(t);
+      $("step").textContent = "第 " + (k + 1) + " 步　/　剩余 " + (r - l + 1) + " 个候选";
+      if (math) {
+        const bounds = String.raw`L=${l},\quad R=${r}`;
+        math(
+          $("range"),
+          empty ? bounds : bounds + String.raw`,\quad \mathrm{mid}=\left\lfloor\frac{${l}+${r}}{2}\right\rfloor=${m}`
+        );
+      } else $("range").textContent = "L = " + l + "　 R = " + r + (empty ? "" : "　 mid = " + m);
+      $("fill").style.width = (100 * (k + 1)) / frames.length + "%";
+      const label = text => (math ? "$" + text + "$" : text);
+      $("cells").innerHTML = a
+        .map(
+          (v, i) =>
+            '<div class="' +
+            (i < l || i > r ? "out" : i === m ? "mid" : "") +
+            '"><i>' +
+            i +
+            "</i><b>" +
+            v +
+            "</b><strong>" +
+            [i === l ? "L" : "", i === m ? "M" : "", i === r ? "R" : ""].filter(Boolean).map(label).join(" ") +
+            "</strong></div>"
+        )
+        .join("");
+      $("ask").textContent = !valid
+        ? "请输入 −99 到 99 的整数。"
+        : empty
+        ? label("L > R") + "，区间为空。数组中没有 " + t + "。"
+        : "中间值是 " + a[m] + "，要找的是 " + t + "。下一步怎么做？";
+      if (math && valid && !empty) {
+        $("ask").textContent = "中间值为 $a_{" + m + "}=" + a[m] + "$，目标值为 $x=" + t + "$。下一步怎么做？";
+      }
+      $("choices").style.display = empty || !valid ? "none" : "flex";
+      $("note").textContent = empty ? "换一个目标值再试试。" : "";
+      $("prev").disabled = k === 0;
+      $("next").disabled = empty || !valid;
+      $("next").textContent = a[m] === t ? "揭晓答案" : "下一步 →";
+    }
+    function choose(i) {
+      const m = frames[k][2],
+        right = a[m] < t ? 0 : a[m] > t ? 1 : 2;
+      if (i !== right) {
+        $("note").textContent = "再想想，目标值与中间值谁更大？相等时才能结束。";
+        return;
+      }
+      if (right === 2) {
+        $("cells").children[m].className = "hit";
+        $("note").textContent = "找到啦！下标为 " + m + "，共比较 " + (k + 1) + " 次。";
+        $("next").disabled = true;
+        $("choices").style.display = "none";
+        return;
+      }
+      k++;
+      show();
+      $("note").textContent =
+        right === 0 ? "刚才的中间值太小，排除它和左边所有数。" : "刚才的中间值太大，排除它和右边所有数。";
+    }
+    Array.from($("choices").children).forEach((b, i) => (b.onclick = () => choose(i)));
+    $("next").onclick = () => {
+      const v = a[frames[k][2]];
+      choose(v < t ? 0 : v > t ? 1 : 2);
+    };
+    $("prev").onclick = () => {
+      k--;
+      show();
+    };
+    $("target").oninput = $("reset").onclick = reset;
+    $("random").onclick = () => {
+      $("target").value = a[(Math.max(0, a.indexOf(t)) + 1 + Math.floor(Math.random() * 8)) % 9];
+      reset();
+    };
+    document.onkeydown = e => {
+      if (e.target.tagName === "INPUT") return;
+      if (e.key === "ArrowRight") $("next").click();
+      if (e.key === "ArrowLeft") $("prev").click();
+    };
+    reset();
+  </script>
+</html>

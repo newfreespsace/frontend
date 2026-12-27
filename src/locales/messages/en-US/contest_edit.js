@@ -5,6 +5,8 @@ return {
   subtitle: "Subtitle",
   information: "Information",
   start_time: "Start time",
+  reopening_notice:
+    "Saving will reopen the contest and recalculate the official standings from current results. Practice submissions still count only toward the combined standings. Hacks will pause until the new end time.",
   end_time: "End time",
   type: "Type",
   type_acm: "ACM",

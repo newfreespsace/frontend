@@ -82,6 +82,7 @@
     "js-yaml": "4.2.0",
     "jsdom": "20.0.3",
     "jsondiffpatch": "^0.4.1",
+    "katex": "^0.16.47",
     "less": "4.6.4",
     "lodash": "^4.17.21",
     "markdown-it-math-loose": "^4.1.1",

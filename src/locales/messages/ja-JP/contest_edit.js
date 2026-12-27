@@ -5,6 +5,8 @@ return {
   subtitle: "概要",
   information: "お知らせ",
   start_time: "開始時刻",
+  reopening_notice:
+    "保存するとコンテストが再開され、確定済みの公式順位も現在の採点結果で再計算されます。過去の練習提出は引き続き総合順位にのみ反映されます。新しい終了時刻まで Hack は一時停止されます。",
   end_time: "終了時刻",
   type: "形式",
   type_acm: "ACM",
